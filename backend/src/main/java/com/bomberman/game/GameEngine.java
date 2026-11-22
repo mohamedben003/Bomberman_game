@@ -28,6 +28,11 @@ public final class GameEngine {
 
 	private final GameState state;
 
+	/** Test seam: lets rule tests build a crafted world without map generation. */
+	GameEngine(GameState state) {
+		this.state = state;
+	}
+
 	public GameEngine(List<Participant> participants, long seed) {
 		if (participants.size() < GameConstants.MIN_PLAYERS
 				|| participants.size() > GameConstants.MAX_PLAYERS) {
@@ -163,6 +168,10 @@ public final class GameEngine {
 
 	public long elapsedMs() {
 		return state.elapsedMs();
+	}
+
+	GameState state() {
+		return state;
 	}
 
 	/** Result of one fixed step. */
