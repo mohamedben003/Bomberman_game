@@ -1,16 +1,18 @@
 package com.bomberman.ws;
 
 import com.bomberman.common.ValidationLimits;
+import com.bomberman.game.model.Direction;
+import com.bomberman.room.ActionStatus;
+import com.bomberman.room.MatchAction;
 import com.bomberman.room.NicknameTakenException;
-import com.bomberman.room.Room;
 import com.bomberman.room.RoomFullException;
-import com.bomberman.room.RoomManager;
+import com.bomberman.room.RoomService;
+import com.bomberman.room.RoomSnapshot;
 import com.bomberman.session.GuestSession;
 import com.bomberman.session.SessionService;
 import com.bomberman.ws.WsSessionRegistry.ClientConnection;
 import com.bomberman.ws.dto.ChatPayload;
 import com.bomberman.ws.dto.ErrorPayload;
-import com.bomberman.ws.dto.RoomStatePayload;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -47,11 +48,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 	private final WsSessionRegistry registry;
 	private final WsSender sender;
 	private final SessionService sessions;
-	private final RoomManager rooms;
+	private final RoomService rooms;
 	private final Clock clock;
 
 	public GameWebSocketHandler(JsonMapper jsonMapper, WsSessionRegistry registry, WsSender sender,
-			SessionService sessions, RoomManager rooms, Clock clock) {
+			SessionService sessions, RoomService rooms, Clock clock) {
 		this.jsonMapper = jsonMapper;
 		this.registry = registry;
 		this.sender = sender;
@@ -112,6 +113,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 		switch (type) {
 			case "JOIN" -> sendError(session, "ALREADY_IN_ROOM", "You are already in a room.", false);
 			case "CHAT" -> handleChat(session, connection, data);
+			case "MOVE" -> handleMove(session, connection, data);
+			case "STOP" -> handleAction(session, connection, MatchAction.Kind.STOP, null);
+			case "PLACE_BOMB" -> handleAction(session, connection, MatchAction.Kind.PLACE_BOMB, null);
 			default -> sendError(session, "UNKNOWN_TYPE", "Unsupported message type: " + type, false);
 		}
 	}
@@ -139,7 +143,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 				return;
 			}
 
-			Room.Snapshot snapshot;
+			RoomSnapshot snapshot;
 			try {
 				snapshot = rooms.join(guest);
 			}
@@ -158,9 +162,36 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 				sendError(session, "ALREADY_IN_ROOM", "This session is already connected.", false);
 				return;
 			}
+		}
+	}
 
-			broadcastRoomState(snapshot.id());
-			broadcastSystemChat(snapshot.id(), guest.nickname() + " joined the room.");
+	private void handleMove(WebSocketSession session, ClientConnection connection, JsonNode data) {
+		String rawDirection = null;
+		if (data != null) {
+			JsonNode node = data.get("direction");
+			if (node != null && node.isTextual()) {
+				rawDirection = node.asText();
+			}
+		}
+		Direction direction = Direction.fromWire(rawDirection);
+		if (direction == null) {
+			sendError(session, "INVALID_MESSAGE", "direction must be UP, DOWN, LEFT or RIGHT.", false);
+			return;
+		}
+		handleAction(session, connection, MatchAction.Kind.MOVE, direction);
+	}
+
+	private void handleAction(WebSocketSession session, ClientConnection connection, MatchAction.Kind kind,
+			Direction direction) {
+		GuestSession guest = connection.guest();
+		ActionStatus status = rooms.act(connection.roomId(), guest.playerId(), kind, direction);
+		switch (status) {
+			case OK -> {
+			}
+			case NOT_PLAYING -> sendError(session, "NOT_PLAYING", "The match is not playing.", false);
+			case NOT_ALIVE -> sendError(session, "NOT_ALIVE", "Eliminated players cannot act.", false);
+			case MATCH_FINISHED -> sendError(session, "MATCH_FINISHED", "The match is over.", false);
+			case INVALID -> sendError(session, "INVALID_MESSAGE", "Invalid action.", false);
 		}
 	}
 
@@ -184,27 +215,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 				new ChatPayload.ChatAuthor(guest.playerId(), guest.nickname()), text,
 				clock.instant().toString(), false);
 		sender.broadcast(connection.roomId(), WsMessage.of("CHAT", payload));
-	}
-
-	private void broadcastRoomState(UUID roomId) {
-		List<ClientConnection> connections = registry.connectionsInRoom(roomId);
-		if (connections.isEmpty()) {
-			return;
-		}
-		rooms.snapshot(roomId).ifPresent(snapshot -> {
-			for (ClientConnection connection : connections) {
-				GuestSession guest = connection.guest();
-				if (guest != null) {
-					sender.send(connection.session(),
-							WsMessage.of("ROOM_STATE", RoomStatePayload.forPlayer(snapshot, guest)));
-				}
-			}
-		});
-	}
-
-	private void broadcastSystemChat(UUID roomId, String text) {
-		ChatPayload payload = new ChatPayload(UUID.randomUUID(), null, text, clock.instant().toString(), true);
-		sender.broadcast(roomId, WsMessage.of("CHAT", payload));
 	}
 
 	private void sendError(WebSocketSession session, String code, String message, boolean fatal) {
@@ -266,10 +276,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 		GuestSession guest = connection.guest();
 		UUID roomId = connection.roomId();
 		sessions.remove(guest.sessionId());
-		rooms.leave(roomId, guest.playerId()).ifPresent(snapshot -> {
-			broadcastRoomState(roomId);
-			broadcastSystemChat(roomId, guest.nickname() + " left the room.");
-		});
+		rooms.leave(roomId, guest.playerId());
 		log.debug("WebSocket {} closed; {} left room {}", webSocketId, guest.nickname(), roomId);
 	}
 

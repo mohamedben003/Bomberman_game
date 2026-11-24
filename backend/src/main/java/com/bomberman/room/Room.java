@@ -6,20 +6,24 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * One in-memory room. Membership is kept in join order. Only the lobby phase is implemented
- * in phase 0; timers, matches and spectators are added by later phases.
+ * One in-memory room. Membership is kept in join order. Mutations happen under this monitor;
+ * network I/O and database writes never run while the lock is held.
  */
 public final class Room {
 
 	public static final int MAX_PLAYERS = 4;
+	public static final int MIN_PLAYERS = 2;
 
 	private final UUID id;
 	private final Instant createdAt;
-	private final Map<UUID, GuestSession> members = new LinkedHashMap<>();
+	private final Map<UUID, RoomPlayer> members = new LinkedHashMap<>();
 	private RoomPhase phase = RoomPhase.WAITING;
+	private LobbyTimer timer;
+	private MatchSession match;
 
 	public Room(UUID id, Instant createdAt) {
 		this.id = id;
@@ -40,6 +44,22 @@ public final class Room {
 
 	public synchronized void phase(RoomPhase phase) {
 		this.phase = phase;
+	}
+
+	public synchronized LobbyTimer timer() {
+		return timer;
+	}
+
+	public synchronized void timer(LobbyTimer timer) {
+		this.timer = timer;
+	}
+
+	public synchronized MatchSession match() {
+		return match;
+	}
+
+	public synchronized void match(MatchSession match) {
+		this.match = match;
 	}
 
 	public synchronized boolean hasNickname(String nickname) {
@@ -64,31 +84,54 @@ public final class Room {
 		return members.isEmpty();
 	}
 
+	public synchronized List<RoomPlayer> members() {
+		return List.copyOf(members.values());
+	}
+
+	public synchronized Optional<RoomPlayer> member(UUID playerId) {
+		return Optional.ofNullable(members.get(playerId));
+	}
+
 	/**
 	 * Adds a member in join order.
 	 *
 	 * @throws NicknameTakenException when the trimmed nickname collides case-insensitively
 	 * @throws RoomFullException when four players are already present
 	 */
-	public synchronized void add(GuestSession member) {
+	public synchronized RoomPlayer add(GuestSession guest) {
 		if (members.size() >= MAX_PLAYERS) {
 			throw new RoomFullException();
 		}
-		if (hasNickname(member.nickname())) {
-			throw new NicknameTakenException(member.nickname());
+		if (hasNickname(guest.nickname())) {
+			throw new NicknameTakenException(guest.nickname());
 		}
-		members.put(member.playerId(), member);
+		RoomPlayer member = new RoomPlayer(guest);
+		members.put(guest.playerId(), member);
+		return member;
 	}
 
-	public synchronized boolean remove(UUID playerId) {
-		return members.remove(playerId) != null;
+	public synchronized RoomPlayer remove(UUID playerId) {
+		return members.remove(playerId);
 	}
 
-	public synchronized Snapshot snapshot() {
-		return new Snapshot(id, phase, List.copyOf(members.values()));
+	public synchronized void assignSlot(UUID playerId, int slot) {
+		RoomPlayer member = members.get(playerId);
+		if (member != null) {
+			member.slot(slot);
+		}
 	}
 
-	public record Snapshot(UUID id, RoomPhase phase, List<GuestSession> members) {
+	public synchronized void clearSlots() {
+		members.values().forEach(member -> member.slot(null));
+	}
+
+	public synchronized RoomSnapshot snapshot() {
+		List<RoomSnapshot.Member> rows = members.values()
+			.stream()
+			.map(member -> new RoomSnapshot.Member(member.playerId(), member.nickname(), member.slot(),
+					member.connected()))
+			.toList();
+		return new RoomSnapshot(id, phase, rows, timer);
 	}
 
 }
