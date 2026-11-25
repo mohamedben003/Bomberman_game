@@ -1,5 +1,6 @@
 package com.bomberman.common;
 
+import com.bomberman.match.MatchNotFoundException;
 import com.bomberman.session.InvalidNicknameException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -47,6 +49,18 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiError> handleInvalidNickname(InvalidNicknameException exception,
 			HttpServletRequest request) {
 		return error(HttpStatus.BAD_REQUEST, "INVALID_NICKNAME", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(MatchNotFoundException.class)
+	public ResponseEntity<ApiError> handleMatchNotFound(MatchNotFoundException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.NOT_FOUND, "MATCH_NOT_FOUND", exception.getMessage(), request);
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ApiError> handleBadParameter(MethodArgumentTypeMismatchException exception,
+			HttpServletRequest request) {
+		return error(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Invalid request parameter.", request);
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
