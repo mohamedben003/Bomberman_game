@@ -11,6 +11,7 @@ import com.bomberman.room.dto.MatchEndPayload;
 import com.bomberman.room.dto.MatchStartPayload;
 import com.bomberman.room.dto.SnapshotPayload;
 import com.bomberman.room.dto.TilesPayload;
+import com.bomberman.room.event.MatchCompletedEvent;
 import com.bomberman.room.event.MatchEndEvent;
 import com.bomberman.room.event.MatchStartEvent;
 import com.bomberman.room.event.RoomStateEvent;
@@ -102,6 +103,7 @@ public class RoomService {
 		String chat;
 		SnapshotPayload playingSnapshot = null;
 		MatchEndPayload ended = null;
+		MatchRecord completed = null;
 		synchronized (this) {
 			Room room = manager.get(roomId).orElse(null);
 			if (room == null) {
@@ -130,7 +132,9 @@ public class RoomService {
 							if (match.engine().finished()) {
 								match.finish(match.engine().result());
 								room.phase(RoomPhase.FINISHED);
-								ended = matchEndPayload(match, clock.instant());
+								Instant endedAt = clock.instant();
+								ended = matchEndPayload(match, endedAt);
+								completed = matchRecord(match, endedAt);
 							}
 							playingSnapshot = snapshotOf(match);
 						}
@@ -147,6 +151,9 @@ public class RoomService {
 		publishChat(snapshot.id(), chat);
 		if (playingSnapshot != null) {
 			events.publishEvent(new SnapshotEvent(roomId, playingSnapshot));
+		}
+		if (completed != null) {
+			events.publishEvent(new MatchCompletedEvent(roomId, completed));
 		}
 		if (ended != null) {
 			events.publishEvent(new MatchEndEvent(roomId, ended));
@@ -213,6 +220,7 @@ public class RoomService {
 		SnapshotPayload snapshot;
 		List<String> eliminations;
 		MatchEndPayload ended = null;
+		MatchRecord completed = null;
 		synchronized (room) {
 			if (room.phase() != RoomPhase.PLAYING) {
 				return;
@@ -228,7 +236,9 @@ public class RoomService {
 			if (match.engine().finished()) {
 				match.finish(match.engine().result());
 				room.phase(RoomPhase.FINISHED);
-				ended = matchEndPayload(match, clock.instant());
+				Instant endedAt = clock.instant();
+				ended = matchEndPayload(match, endedAt);
+				completed = matchRecord(match, endedAt);
 			}
 			snapshot = snapshotOf(match);
 			if (tilesChanged) {
@@ -241,6 +251,9 @@ public class RoomService {
 		events.publishEvent(new SnapshotEvent(roomId, snapshot));
 		for (String nickname : eliminations) {
 			events.publishEvent(new SystemChatEvent(roomId, nickname + " was eliminated."));
+		}
+		if (completed != null) {
+			events.publishEvent(new MatchCompletedEvent(roomId, completed));
 		}
 		if (ended != null) {
 			events.publishEvent(new MatchEndEvent(roomId, ended));
@@ -350,6 +363,17 @@ public class RoomService {
 	private SnapshotPayload snapshotOf(MatchSession match) {
 		var snapshot = match.engine().snapshot();
 		return new SnapshotPayload(snapshot.tick(), snapshot.players());
+	}
+
+	private MatchRecord matchRecord(MatchSession match, Instant endedAt) {
+		MatchResult result = match.result();
+		List<MatchRecord.ParticipantRecord> participants = new ArrayList<>();
+		for (MatchResult.PlayerResult player : result.players()) {
+			participants.add(new MatchRecord.ParticipantRecord(player.playerId(), player.nickname(),
+					player.slot(), player.corner(), player.remainingLives(), player.outcome()));
+		}
+		return new MatchRecord(match.matchId(), match.startedAt(), endedAt, result.outcome(),
+				result.winnerPlayerId(), List.copyOf(participants));
 	}
 
 	private MatchEndPayload matchEndPayload(MatchSession match, Instant endedAt) {
