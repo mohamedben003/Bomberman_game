@@ -4,11 +4,15 @@ import com.bomberman.session.GuestSession;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ScheduledFuture;
 
 /**
  * Maps raw WebSocket transports to their decorated sender, guest session and room.
@@ -17,11 +21,16 @@ import java.util.concurrent.ConcurrentMap;
 @Component
 public class WsSessionRegistry {
 
+	private static final long MESSAGE_WINDOW_MS = 1_000;
+	private static final int MAX_MESSAGES_PER_WINDOW = 60;
+
 	private final ConcurrentMap<String, ClientConnection> connections = new ConcurrentHashMap<>();
 	private final ConcurrentMap<UUID, String> sessionOwners = new ConcurrentHashMap<>();
 
-	public void add(WebSocketSession decoratedSession) {
-		connections.put(decoratedSession.getId(), new ClientConnection(decoratedSession));
+	public ClientConnection add(WebSocketSession decoratedSession) {
+		ClientConnection connection = new ClientConnection(decoratedSession);
+		connections.put(decoratedSession.getId(), connection);
+		return connection;
 	}
 
 	public Optional<ClientConnection> get(String webSocketId) {
@@ -57,6 +66,7 @@ public class WsSessionRegistry {
 				return false;
 			}
 			connection.bind(guest, roomId);
+			connection.cancelJoinTimeout();
 			return true;
 		}
 	}
@@ -68,6 +78,10 @@ public class WsSessionRegistry {
 			sessionOwners.remove(connection.guest().sessionId(), webSocketId);
 		}
 		return connection;
+	}
+
+	public List<ClientConnection> connections() {
+		return new ArrayList<>(connections.values());
 	}
 
 	public List<ClientConnection> connectionsInRoom(UUID roomId) {
@@ -87,8 +101,12 @@ public class WsSessionRegistry {
 	public static final class ClientConnection {
 
 		private final WebSocketSession session;
+		private final Deque<Long> recentMessages = new ArrayDeque<>();
 		private volatile GuestSession guest;
 		private volatile UUID roomId;
+		private volatile long lastPongAt = System.currentTimeMillis();
+		private int badMessages;
+		private ScheduledFuture<?> joinTimeout;
 
 		private ClientConnection(WebSocketSession session) {
 			this.session = session;
@@ -109,6 +127,45 @@ public class WsSessionRegistry {
 		private void bind(GuestSession guest, UUID roomId) {
 			this.guest = guest;
 			this.roomId = roomId;
+		}
+
+		/** Sliding one-second window for the 60 messages/second socket limit. */
+		public synchronized boolean allowMessage(long nowMs) {
+			while (!recentMessages.isEmpty()
+					&& nowMs - recentMessages.peekFirst() >= MESSAGE_WINDOW_MS) {
+				recentMessages.pollFirst();
+			}
+			if (recentMessages.size() >= MAX_MESSAGES_PER_WINDOW) {
+				return false;
+			}
+			recentMessages.addLast(nowMs);
+			return true;
+		}
+
+		public synchronized int recordBadMessage() {
+			return ++badMessages;
+		}
+
+		public synchronized void joinTimeout(ScheduledFuture<?> future) {
+			if (joinTimeout != null) {
+				joinTimeout.cancel(false);
+			}
+			joinTimeout = future;
+		}
+
+		public synchronized void cancelJoinTimeout() {
+			if (joinTimeout != null) {
+				joinTimeout.cancel(false);
+				joinTimeout = null;
+			}
+		}
+
+		public long lastPongAt() {
+			return lastPongAt;
+		}
+
+		public void touchPong(long nowMs) {
+			lastPongAt = nowMs;
 		}
 
 	}

@@ -47,7 +47,27 @@ public class SessionService {
 	}
 
 	public Optional<GuestSession> find(UUID sessionId) {
-		return sessionId == null ? Optional.empty() : Optional.ofNullable(sessions.get(sessionId));
+		if (sessionId == null) {
+			return Optional.empty();
+		}
+		GuestSession session = sessions.get(sessionId);
+		if (session == null) {
+			return Optional.empty();
+		}
+		if (expired(session)) {
+			sessions.remove(sessionId, session);
+			return Optional.empty();
+		}
+		return Optional.of(session);
+	}
+
+	/** Drop every session past its TTL; called by the periodic cleanup. */
+	public void pruneExpired() {
+		sessions.values().removeIf(this::expired);
+	}
+
+	private boolean expired(GuestSession session) {
+		return session.createdAt().plus(SESSION_TTL_MINUTES, ChronoUnit.MINUTES).isBefore(clock.instant());
 	}
 
 	public void remove(UUID sessionId) {
