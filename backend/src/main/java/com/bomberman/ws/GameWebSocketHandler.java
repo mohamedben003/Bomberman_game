@@ -189,7 +189,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 			if (!registry.bind(session.getId(), guest, snapshot.id())) {
 				rooms.leave(snapshot.id(), guest.playerId());
 				sendError(session, "ALREADY_IN_ROOM", "This session is already connected.", false);
+				return;
 			}
+			rooms.announceJoin(snapshot.id(), guest.nickname());
 		}
 	}
 

@@ -59,7 +59,6 @@ public class RoomService {
 
 	public RoomSnapshot join(GuestSession guest) {
 		RoomSnapshot snapshot;
-		String chat;
 		synchronized (this) {
 			Instant now = clock.instant();
 			Room room = manager.rooms()
@@ -87,10 +86,7 @@ public class RoomService {
 			}
 			lastStateBroadcast.put(room.id(), now.toEpochMilli());
 			snapshot = room.snapshot();
-			chat = guest.nickname() + " joined the room.";
 		}
-		publishState(snapshot.id());
-		publishChat(snapshot.id(), chat);
 		return snapshot;
 	}
 
@@ -159,6 +155,15 @@ public class RoomService {
 			events.publishEvent(new MatchEndEvent(roomId, ended));
 		}
 		return Optional.of(snapshot);
+	}
+
+	/**
+	 * Announces a freshly bound joiner. Called by the socket layer after it has attached the
+	 * connection to the room, so the joiner receives the first ROOM_STATE as well.
+	 */
+	public void announceJoin(UUID roomId, String nickname) {
+		publishState(roomId);
+		publishChat(roomId, nickname + " joined the room.");
 	}
 
 	/** Advances lobby timers and re-broadcasts running timers once per second. */
