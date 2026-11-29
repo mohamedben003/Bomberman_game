@@ -86,6 +86,23 @@ class GameEngineTest {
 	}
 
 	@Test
+	void everySpawnCanEscapeItsFirstBombAlongTheSafeArm() {
+		for (int slot = 0; slot < GameConstants.MAX_PLAYERS; slot++) {
+			GameEngine engine = EngineTestWorld.engine(4);
+			PlayerState player = engine.players().get(slot);
+			assertThat(engine.placeBomb(slot)).isTrue();
+			boolean right = slot == 0 || slot == 3;
+			engine.setDirection(slot, right ? com.bomberman.game.model.Direction.RIGHT
+					: com.bomberman.game.model.Direction.LEFT);
+
+			EngineTestWorld.stepTicks(engine, 91);
+
+			assertThat(player.alive()).as("slot %s survives its first bomb", slot).isTrue();
+			assertThat(player.lives()).as("slot %s takes no damage", slot).isEqualTo(GameConstants.LIVES);
+		}
+	}
+
+	@Test
 	void refusesToBuildAMatchWithFewerThanTwoPlayers() {
 		assertThat(org.assertj.core.api.Assertions.catchThrowable(
 				() -> new GameEngine(List.of(), 1L)))
