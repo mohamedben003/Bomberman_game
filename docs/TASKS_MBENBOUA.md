@@ -294,3 +294,21 @@ Definition of done:
 
 Each PR description: what changed, how tested (commands), protocol/constant changes, and which audit
 line it supports.
+
+## Status — backend v1.0 implemented
+
+All six phases are implemented on `mbenboua`:
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 — skeleton | done | guest sessions, `/ws` JOIN/ROOM_STATE/CHAT, Flyway, protocol |
+| 1 — matchmaking and timers | done | timer table in `RoomServiceTest`, chat/frame limits, session TTL |
+| 2 — game engine | done | `game/` package plus `GameMapFactoryTest`, `MovementTest`, `BombsTest`, `DamageTest`, `GameEngineTest` |
+| 3 — real-time match | done | `RoomMatchTest`, `GameLiveMatchIntegrationTest`, 30 Hz `RoomTickService`, room isolation |
+| 4 — persistence and history | done | JPA entities/repositories, one transaction, `GET /api/matches`, `MatchPersistenceTest` |
+| 5 — hardening and audit support | done | abuse limits, JOIN deadline, heartbeat, forged/out-of-phase action tests, `backend/README.md` |
+
+Known limits, matching the agreed scope: live rooms and chat are in memory and are lost on restart;
+reconnecting into a running match is not supported; Docker is required for the persistence and
+WebSocket integration tests; if the final database write fails, the failure is logged and the room
+still receives `MATCH_END` instead of hanging.
