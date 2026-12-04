@@ -61,6 +61,32 @@ class RoomServiceTest {
 	}
 
 	@Test
+	void theWaitingTimerExpiryStartsTheCountdownWithThreePlayers() {
+		rooms.join(guest("A"));
+		rooms.join(guest("B"));
+		rooms.join(guest("C"));
+		clock.advance(Duration.ofSeconds(20));
+
+		rooms.lobbyTick();
+
+		assertThat(rooms.snapshots().getFirst().phase()).isEqualTo(RoomPhase.COUNTDOWN);
+		assertThat(rooms.snapshots().getFirst().count()).isEqualTo(3);
+	}
+
+	@Test
+	void aDepartureLeavingOnePlayerKeepsWaiting() {
+		rooms.join(guest("A"));
+		GuestSession bob = guest("B");
+		RoomSnapshot room = rooms.join(bob);
+
+		rooms.leave(room.id(), bob.playerId());
+
+		RoomSnapshot remaining = rooms.snapshot(room.id()).orElseThrow();
+		assertThat(remaining.phase()).isEqualTo(RoomPhase.WAITING);
+		assertThat(remaining.count()).isOne();
+	}
+
+	@Test
 	void onePlayerKeepsWaitingAndTheNextJoinStartsTheCountdown() {
 		RoomSnapshot first = rooms.join(guest("A"));
 		clock.advance(Duration.ofSeconds(25));
