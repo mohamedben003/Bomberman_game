@@ -130,6 +130,17 @@ class GameLiveMatchIntegrationTest {
 	}
 
 	@Test
+	@Timeout(20)
+	void aSocketThatNeverJoinsIsClosedWithAFatalError() throws Exception {
+		Client client = connect();
+
+		JsonNode error = client.await(message -> "ERROR".equals(type(message)), Duration.ofSeconds(7));
+		assertThat(error.at("/data/code").asText()).isEqualTo("INVALID_SESSION");
+		assertThat(error.at("/data/fatal").asBoolean()).isTrue();
+		assertThat(client.awaitClosed(EVENT_TIMEOUT)).isEqualTo(1008);
+	}
+
+	@Test
 	@Timeout(30)
 	void chatIsRateLimitedPerPlayer() throws Exception {
 		SessionResponse ada = sessions.create("Ada");
