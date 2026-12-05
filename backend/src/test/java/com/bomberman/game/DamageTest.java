@@ -53,6 +53,26 @@ class DamageTest {
 	}
 
 	@Test
+	void upgradesSurviveLosingALifeAndRespawning() {
+		GameEngine engine = EngineTestWorld.engine(2);
+		PlayerState player = engine.players().getFirst();
+		player.increaseMaxBombs();
+		player.increaseMaxBombs();
+		player.increaseRange();
+		player.increaseSpeed();
+		player.position(5.5, 5.5);
+		EngineTestWorld.fill(engine, 5, 5, Tile.FLAME);
+
+		engine.step(GameConstants.SERVER_TICK_MS);
+
+		assertThat(player.lives()).isEqualTo(GameConstants.LIVES - 1);
+		assertThat(player.maxBombs()).isEqualTo(3);
+		assertThat(player.range()).isEqualTo(2);
+		assertThat(player.speedLevel()).isOne();
+		assertThat(player.invulnerable(engine.elapsedMs())).isTrue();
+	}
+
+	@Test
 	void eliminatesAtZeroLivesAndFreezesTheBody() {
 		GameEngine engine = EngineTestWorld.engine(2);
 		PlayerState player = engine.players().getFirst();
