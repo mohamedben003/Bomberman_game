@@ -16,6 +16,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -40,12 +41,13 @@ public class RoomEventBroadcaster {
 
 	@EventListener
 	public void onRoomState(RoomStateEvent event) {
+		Instant now = clock.instant();
 		rooms.snapshot(event.roomId()).ifPresent(snapshot -> {
 			for (ClientConnection connection : registry.connectionsInRoom(event.roomId())) {
 				GuestSession guest = connection.guest();
 				if (guest != null) {
 					sender.send(connection.session(), WsMessage.of("ROOM_STATE",
-							RoomStatePayload.forPlayer(snapshot, guest.playerId(), clock.instant())));
+							RoomStatePayload.forPlayer(snapshot, guest.playerId(), now)));
 				}
 			}
 		});
