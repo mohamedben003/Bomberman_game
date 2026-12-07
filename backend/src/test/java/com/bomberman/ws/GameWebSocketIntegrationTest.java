@@ -120,6 +120,32 @@ class GameWebSocketIntegrationTest {
 	}
 
 	@Test
+	void aSocketCannotRebindAndASessionCannotBeStolen() throws Exception {
+		SessionResponse ada = sessions.create("Ada");
+		SessionResponse bob = sessions.create("Bob");
+		Client clientA = connect();
+		clientA.join(ada.sessionId());
+		clientA.await(message -> "ROOM_STATE".equals(type(message)));
+
+		clientA.send("""
+				{"type":"JOIN","data":{"sessionId":"%s"}}""".formatted(bob.sessionId()));
+		JsonNode rebind = clientA.await(message -> "ERROR".equals(type(message))
+				&& "ALREADY_IN_ROOM".equals(message.at("/data/code").asText()));
+		assertThat(rebind.at("/data/fatal").asBoolean()).isFalse();
+
+		Client clientB = connect();
+		clientB.join(ada.sessionId());
+		JsonNode stolen = clientB.await(message -> "ERROR".equals(type(message))
+				&& "ALREADY_IN_ROOM".equals(message.at("/data/code").asText()));
+		assertThat(stolen.at("/data/message").asText()).contains("already connected");
+
+		clientB.join(bob.sessionId());
+		JsonNode stateB = clientB.await(message -> "ROOM_STATE".equals(type(message))
+				&& message.at("/data/you/nickname").asText().equals("Bob"));
+		assertThat(stateB.at("/data/count").asInt()).isEqualTo(2);
+	}
+
+	@Test
 	void invalidSessionIsRejectedFatal() throws Exception {
 		Client client = connect();
 		client.send("""
