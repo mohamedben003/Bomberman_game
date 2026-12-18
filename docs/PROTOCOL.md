@@ -1,8 +1,10 @@
-# PROTOCOL — REST and WebSocket contract (v1.0 draft)
+# PROTOCOL — REST and WebSocket contract (v1.0)
 
-Owner: **mbenboua**. Reviewer: **Es-sadkia**. Freeze after M1 (two real browsers in one room exchanging
-chat). Any change updates this file, the Java DTOs, the Angular models and the tests in the same pull
-request.
+Owner: **mbenboua**. Reviewer: **Es-sadkia**.
+
+Status: **v1.0 implemented by the backend.** The Java DTOs, room events and tests follow this
+document; the Angular models already mirror the same payloads. Any further change updates this file,
+the Java DTOs, the Angular models and the tests in the same pull request.
 
 Constants quoted here are defined in [`GAME_RULES.md`](GAME_RULES.md). The protocol is intentionally
 small: JSON over native WebSockets, one envelope, explicit room scoping.
@@ -445,7 +447,7 @@ Sent once when the match ends.
 
 | Code | Fatal | When / client action |
 |---|---|---|
-| `INVALID_SESSION` | yes | unknown/expired session; close, return to nickname |
+| `INVALID_SESSION` | yes | unknown/expired session, or no `JOIN` within 5 s; close, return to nickname |
 | `ALREADY_IN_ROOM` | no | duplicate `JOIN`; ignore |
 | `NICKNAME_TAKEN` | yes | duplicate in target room; return to nickname with message |
 | `ROOM_FULL` | no | race; retry `JOIN` or return to nickname |
@@ -522,3 +524,23 @@ and at least once per second while a timer runs, so all clients see the same cou
 | `MAX_WS_MESSAGE_BYTES` | 4096 |
 | `WS_RATE` | 60/s |
 | `CHAT_RATE` | 5/5 s |
+
+## 10. Backend implementation notes (v1.0)
+
+- The first `ROOM_STATE` and the `"<nickname> joined the room."` system `CHAT` are sent after the
+  socket is bound to the room, so the joiner receives them too.
+- A socket that does not send `JOIN` within 5 s receives a fatal `INVALID_SESSION` and is closed with
+  `1008`. Ten malformed or unknown messages close with `1008`; over-rate messages are dropped with
+  `RATE_LIMITED`.
+- Disconnecting during play forfeits the remaining lives, broadcasts `"<nickname> disconnected."`, a
+  final `SNAPSHOT`, and then `MATCH_END` if the winner check ends the match.
+- Eliminations produce the system line `"<nickname> was eliminated."`. Chat remains available to
+  eliminated players, who stay connected and keep receiving snapshots.
+- `MATCH_END` is published only after the completion event's synchronous transaction returns. A
+  persistence failure is logged; the room is already finished and does not tick again.
+- Draws keep `DISCONNECTED` for disconnected players, mark players eliminated in the final update as
+  `DRAW`, and leave earlier eliminations as `ELIMINATED`.
+- Slots are compacted in join order at match start. History details recover the slot from the
+  documented corner mapping because only the corner is persisted.
+- Room broadcasts go only to sockets bound to that room. The tick service never holds a room lock
+  while sending JSON or writing to the database.

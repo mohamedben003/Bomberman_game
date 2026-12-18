@@ -16,8 +16,8 @@ pull request while the contract is still a draft (before M1).
 
 ## Boundaries
 
-- Backend only: Java 21, Spring Boot 3, Spring Web, Spring WebSocket, Spring Data JPA, Bean Validation,
-  Flyway, PostgreSQL, JUnit 5, Testcontainers.
+- Backend only: Java 25, Spring Boot 4.2, Spring WebMVC, Spring WebSocket, Spring Data JPA, Bean Validation,
+  Flyway, PostgreSQL, JUnit 6, Testcontainers.
 - `game/` is plain Java. It must not import Spring, JPA, WebSocket, HTTP or the room package. The room
   calls the engine; the engine never sends messages.
 - Never trust a client-supplied player id, room id, position, life count, power-up or result. Derive the
@@ -94,7 +94,7 @@ Angular depends on the wire contract, not on these names.
 
 Deliver:
 
-1. Maven project with the Spring Boot parent, Java 21, wrapper, dependencies and test setup.
+1. Maven project with the Spring Boot 4.2 parent, Java 25, wrapper, dependencies and test setup.
 2. `POST /api/sessions` with validation, `PlayerEntity` persistence and an in-memory `GuestSession`.
 3. Native WebSocket endpoint `/ws`; `JOIN {sessionId}`; a minimal `RoomManager` that places the player in
    one room and returns `ROOM_STATE`; basic `CHAT` broadcast; `ERROR` envelope.
@@ -294,3 +294,21 @@ Definition of done:
 
 Each PR description: what changed, how tested (commands), protocol/constant changes, and which audit
 line it supports.
+
+## Status — backend v1.0 implemented
+
+All six phases are implemented on `mbenboua`:
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 — skeleton | done | guest sessions, `/ws` JOIN/ROOM_STATE/CHAT, Flyway, protocol |
+| 1 — matchmaking and timers | done | timer table in `RoomServiceTest`, chat/frame limits, session TTL |
+| 2 — game engine | done | `game/` package plus `GameMapFactoryTest`, `MovementTest`, `BombsTest`, `DamageTest`, `GameEngineTest` |
+| 3 — real-time match | done | `RoomMatchTest`, `GameLiveMatchIntegrationTest`, 30 Hz `RoomTickService`, room isolation |
+| 4 — persistence and history | done | JPA entities/repositories, one transaction, `GET /api/matches`, `MatchPersistenceTest` |
+| 5 — hardening and audit support | done | abuse limits, JOIN deadline, heartbeat, forged/out-of-phase action tests, `backend/README.md` |
+
+Known limits, matching the agreed scope: live rooms and chat are in memory and are lost on restart;
+reconnecting into a running match is not supported; Docker is required for the persistence and
+WebSocket integration tests; if the final database write fails, the failure is logged and the room
+still receives `MATCH_END` instead of hanging.

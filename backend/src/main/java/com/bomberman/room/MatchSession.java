@@ -1,0 +1,91 @@
+package com.bomberman.room;
+
+import com.bomberman.game.GameEngine;
+import com.bomberman.game.model.MatchResult;
+import com.bomberman.game.model.Participant;
+
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.UUID;
+
+/** Live match state for one room. Never persisted; only the completed result is. */
+public final class MatchSession {
+
+	private static final int MAX_QUEUED_ACTIONS = 64;
+
+	private final UUID matchId;
+	private final Instant startedAt;
+	private final GameEngine engine;
+	private final List<Participant> participants;
+	private final Deque<MatchAction> pendingActions = new ArrayDeque<>();
+	private boolean finished;
+	private MatchResult result;
+
+	public MatchSession(UUID matchId, Instant startedAt, GameEngine engine, List<Participant> participants) {
+		this.matchId = matchId;
+		this.startedAt = startedAt;
+		this.engine = engine;
+		this.participants = List.copyOf(participants);
+	}
+
+	public UUID matchId() {
+		return matchId;
+	}
+
+	public Instant startedAt() {
+		return startedAt;
+	}
+
+	public GameEngine engine() {
+		return engine;
+	}
+
+	public List<Participant> participants() {
+		return participants;
+	}
+
+	public Participant participant(UUID playerId) {
+		for (Participant participant : participants) {
+			if (participant.playerId().equals(playerId)) {
+				return participant;
+			}
+		}
+		return null;
+	}
+
+	public void enqueue(MatchAction action) {
+		if (pendingActions.size() < MAX_QUEUED_ACTIONS) {
+			pendingActions.add(action);
+		}
+	}
+
+	/** Drains intentions in arrival order. Returns whether any tile changed. */
+	public boolean applyPending() {
+		boolean tilesChanged = false;
+		while (!pendingActions.isEmpty()) {
+			MatchAction action = pendingActions.poll();
+			switch (action.kind()) {
+				case MOVE -> engine.setDirection(action.slot(), action.direction());
+				case STOP -> engine.stop(action.slot());
+				case PLACE_BOMB -> tilesChanged |= engine.placeBomb(action.slot());
+			}
+		}
+		return tilesChanged;
+	}
+
+	public boolean finished() {
+		return finished;
+	}
+
+	public void finish(MatchResult result) {
+		this.finished = true;
+		this.result = result;
+	}
+
+	public MatchResult result() {
+		return result;
+	}
+
+}
