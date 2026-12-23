@@ -21,8 +21,12 @@ class PowerUpsTest {
 		assertThat(EngineTestWorld.tileAt(engine, 5, 5)).isEqualTo(Tile.BOMB);
 
 		engine.setDirection(0, Direction.RIGHT);
-		EngineTestWorld.stepTicks(engine, 4);
+		boolean tilesChanged = false;
+		for (int i = 0; i < 4; i++) {
+			tilesChanged |= engine.step(GameConstants.SERVER_TICK_MS).tilesChanged();
+		}
 
+		assertThat(tilesChanged).isTrue();
 		assertThat(EngineTestWorld.tileAt(engine, 6, 5)).isEqualTo(Tile.BOMB);
 		assertThat(EngineTestWorld.tileAt(engine, 5, 5)).isNotEqualTo(Tile.BOMB);
 		assertThat(engine.state().bombAt(6, 5)).isNotNull();

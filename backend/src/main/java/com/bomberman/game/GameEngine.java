@@ -95,8 +95,10 @@ public final class GameEngine {
 		state.clearEliminatedThisStep();
 		state.advanceTime(dtMs);
 
+		long tileVersionBefore = state.tileVersion();
 		Movement.moveAll(state, dtMs);
-		boolean tilesChanged = PowerUps.collectAll(state);
+		boolean tilesChanged = state.tileVersion() != tileVersionBefore;
+		tilesChanged |= PowerUps.collectAll(state);
 		tilesChanged |= Bombs.update(state);
 		tilesChanged |= PowerUps.expireFlames(state);
 		Damage.apply(state);
