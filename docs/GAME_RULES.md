@@ -279,13 +279,21 @@ These rules are implemented by the room state machine, not by the client.
   socket, never chats, and only calls the same engine intentions as a human: direction, stop and
   bomb.
 - Every tick it acts in this order:
-  1. **Escape** when its cell is in a flame or in the blast of a bomb: BFS to the nearest cell that
-     no flame or bomb reaches, passing only through cells it can leave before their danger time.
-  2. **Place a bomb** only when a block or an opponent is in range, no exposed power-up is in the
-     blast, and a time-safe escape cell exists. It never bombs when it cannot leave the blast.
+  1. **Escape** when its cell is in a flame or in the blast of a bomb: search to the nearest cell
+     that no flame or bomb reaches, passing only through cells it can leave before their danger
+     time. Among cells reached at the same time, it prefers cells with the most open safe space and
+     outside an opponent bomb line.
+  2. **Place a bomb** only when the blast scores high enough: each crate adds points, an opponent
+     in the blast adds more, and a cell a moving opponent is predicted to enter adds points. No
+     exposed power-up may be in the blast. The bot simulates the blast and chain reactions, and it
+     never bombs when no time-safe escape cell exists.
   3. **Collect** the nearest reachable power-up.
   4. **Walk** next to the nearest reachable block.
   5. **Walk** toward the nearest reachable opponent.
+- Movement uses a weighted path search over safe cells. Cells in an opponent bomb line, dead ends
+  and tight pockets cost more than open cells, so the bot chooses safer routes and cells.
+- Opponent prediction is basic: the bot marks the blast lines of every living opponent, and it
+  predicts the next two cells a moving opponent can enter from its facing direction.
 - "Danger time" of a cell is the remaining time before it turns to flame: 0 for a current flame,
   the earliest bomb fuse for a blast cell (chain reactions included), and never for a safe cell.
 - The bot sees the same map and hidden power-ups as the engine. It does not cheat on input: it

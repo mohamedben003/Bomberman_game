@@ -55,6 +55,20 @@ class BotBrainTest {
 		assertThat(engine.players().get(BOT_SLOT).alive()).isTrue();
 	}
 
+	@Test
+	void bombsAnAdjacentOpponentAndEscapesTheBlast() {
+		GameEngine engine = soloWorld();
+		PlayerState human = engine.players().get(1);
+		human.position(2.5, 1.5);
+		BotBrain brain = new BotBrain(BOT_SLOT);
+
+		run(engine, brain, 120);
+
+		assertThat(human.lives()).isEqualTo(GameConstants.LIVES - 1);
+		assertThat(engine.players().get(BOT_SLOT).lives()).isEqualTo(GameConstants.LIVES);
+		assertThat(engine.players().get(BOT_SLOT).alive()).isTrue();
+	}
+
 	private static GameEngine soloWorld() {
 		List<PlayerState> players = List.of(
 				new PlayerState(new Participant(UUID.randomUUID(), "Bot", BOT_SLOT, true),
