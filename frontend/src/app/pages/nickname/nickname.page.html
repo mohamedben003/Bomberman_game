@@ -4,7 +4,7 @@
       <div class="nickname__crest" aria-hidden="true"><span class="nickname__bomb"></span></div>
       <p class="nickname__eyebrow">THE WOODLAND ARENA</p>
       <h1>Bomberman</h1>
-      <p>Pick a nickname to join a room.</p>
+      <p>Pick a nickname. Enter a room code to join a friend, or leave it empty for a public room.</p>
     </header>
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -30,6 +30,28 @@
         }
       </div>
 
+      <div class="field">
+        <label for="roomCode">Room code <span class="optional">optional</span></label>
+        <input
+          id="roomCode"
+          class="room-code"
+          type="text"
+          formControlName="roomCode"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="6"
+          [attr.aria-invalid]="roomCodeError() ? 'true' : null"
+          [attr.aria-describedby]="roomCodeError() ? 'roomCode-error' : 'roomCode-hint'"
+        />
+        @if (roomCodeError(); as message) {
+          <p class="error-text" id="roomCode-error" role="alert">{{ message }}</p>
+        } @else {
+          <p class="hint" id="roomCode-hint">
+            A friend's 6-character code. Leave empty to join a public room.
+          </p>
+        }
+      </div>
+
       @if (serverError(); as message) {
         <p class="error-text server-error" role="alert">{{ message }}</p>
       }
@@ -37,6 +59,15 @@
       <button class="btn" type="submit" [disabled]="submitting()">
         {{ submitting() ? 'Joining…' : 'Join a room' }}
       </button>
+      <button
+        class="btn btn--ghost"
+        type="button"
+        (click)="submit(true)"
+        [disabled]="submitting()"
+      >
+        Play vs bot
+      </button>
+      <p class="hint">Play vs bot starts a private match against the computer. No room code is needed.</p>
     </form>
   </section>
 </main>

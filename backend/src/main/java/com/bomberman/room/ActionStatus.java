@@ -7,6 +7,8 @@ public enum ActionStatus {
 	NOT_PLAYING,
 	NOT_ALIVE,
 	MATCH_FINISHED,
-	INVALID
+	INVALID,
+	NOT_HOST,
+	NOT_ENOUGH_PLAYERS
 
 }

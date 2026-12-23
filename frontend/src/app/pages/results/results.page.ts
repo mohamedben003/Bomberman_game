@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { HistoryService } from '../../core/history.service';
@@ -21,7 +21,7 @@ import { SessionService } from '../../core/session.service';
   styleUrl: './results.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ResultsPage implements OnInit {
+export class ResultsPage implements OnInit, OnDestroy {
   private readonly history = inject(HistoryService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -35,10 +35,45 @@ export class ResultsPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly notFound = signal(false);
 
+  private returningToRoom = false;
+
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('matchId') ?? '';
     this.matchId.set(id);
     this.load(id);
+  }
+
+  ngOnDestroy(): void {
+    if (this.returningToRoom) {
+      return;
+    }
+    if (this.rooms.joined()) {
+      // Leaving the results page without returning ends the room membership.
+      this.rooms.leave();
+      this.sessions.clear();
+      this.view.reset();
+    }
+  }
+
+  /** True while the player is still connected to the finished room. */
+  protected inRoom(): boolean {
+    return this.rooms.joined() && this.rooms.status() === 'open';
+  }
+
+  /** Sends `BACK_TO_ROOM` and opens the same room's waiting screen again. */
+  protected backToRoom(): void {
+    if (!this.inRoom()) {
+      this.playAgain();
+      return;
+    }
+    this.returningToRoom = true;
+    this.rooms.clearMatchEnd();
+    this.rooms.dismissError();
+    this.rooms.sendBackToRoom();
+    if (this.view.match()?.matchId === this.matchId()) {
+      this.view.reset();
+    }
+    void this.router.navigate(['/waiting']);
   }
 
   protected load(matchId = this.matchId()): void {

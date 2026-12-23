@@ -3,12 +3,15 @@
 
   <header class="panel waiting__head">
     <div class="waiting__id">
-      <p class="waiting__label">Room</p>
+      <p class="waiting__label">Room code</p>
       <p class="waiting__room">{{ roomId() || '-' }}</p>
     </div>
+    <span class="waiting__badge" [class.waiting__badge--locked]="locked()">
+      {{ locked() ? 'Private' : 'Public' }}
+    </span>
     <p class="waiting__count" aria-live="polite">{{ count() }} / {{ maxPlayers() }}</p>
     <button class="btn btn--ghost" type="button" (click)="copyRoomId()" [disabled]="!roomId()">
-      {{ copied() ? 'Copied' : 'Copy room id' }}
+      {{ copied() ? 'Copied' : 'Copy code' }}
     </button>
   </header>
 
@@ -33,10 +36,37 @@
   } @else if (room(); as current) {
     <section class="panel waiting__players">
       <h2>Players</h2>
-      <app-player-list [players]="current.players" [meId]="meId()" />
+      <app-player-list [players]="current.players" [meId]="meId()" [hostId]="hostId()" />
     </section>
 
     <app-countdown [timer]="current.timer" [phase]="current.phase" />
+
+    @if (isHost() && canHostAct()) {
+      <section class="panel waiting__host">
+        <h2>Host controls</h2>
+        <div class="waiting__host-actions">
+          <button class="btn" type="button" (click)="startNow()" [disabled]="!canStart()">
+            Start now
+          </button>
+          <button class="btn btn--ghost" type="button" (click)="togglePause()" [disabled]="!current.timer">
+            {{ paused() ? 'Resume timer' : 'Pause timer' }}
+          </button>
+          <button class="btn btn--ghost" type="button" (click)="toggleLock()">
+            {{ locked() ? 'Unlock room' : 'Lock room' }}
+          </button>
+        </div>
+        <p class="waiting__host-note">
+          @if (current.locked) {
+            Private room: only players who enter the code can join.
+          } @else {
+            Public room: anyone can be matched into this room.
+          }
+        </p>
+        @if (!canStart()) {
+          <p class="waiting__host-note">Start now needs at least 2 players.</p>
+        }
+      </section>
+    }
 
     <app-chat class="waiting__chat" [messages]="chat()" (send)="sendChat($event)" />
   } @else {
@@ -47,12 +77,35 @@
 
   <section class="panel waiting__controls">
     <h2>Controls</h2>
-    <dl>
-      <div><dt>Move</dt><dd>Arrow keys or WASD (physical keys; ZQSD works on AZERTY)</dd></div>
-      <div><dt>Place bomb</dt><dd>Space</dd></div>
-      <div><dt>Focus chat</dt><dd>Enter</dd></div>
-      <div><dt>Leave chat input</dt><dd>Escape</dd></div>
-    </dl>
+    <ul class="keymap">
+      <li class="keymap__row">
+        <span class="keymap__label">Move</span>
+        <span class="keymap__keys">
+          <kbd class="key">W</kbd>
+          <kbd class="key">A</kbd>
+          <kbd class="key">S</kbd>
+          <kbd class="key">D</kbd>
+          <span class="keymap__or">or</span>
+          <kbd class="key" aria-label="Up arrow">↑</kbd>
+          <kbd class="key" aria-label="Left arrow">←</kbd>
+          <kbd class="key" aria-label="Down arrow">↓</kbd>
+          <kbd class="key" aria-label="Right arrow">→</kbd>
+        </span>
+      </li>
+      <li class="keymap__row">
+        <span class="keymap__label">Place bomb</span>
+        <span class="keymap__keys"><kbd class="key key--wide">Space</kbd></span>
+      </li>
+      <li class="keymap__row">
+        <span class="keymap__label">Focus chat</span>
+        <span class="keymap__keys"><kbd class="key key--wide">Enter</kbd></span>
+      </li>
+      <li class="keymap__row">
+        <span class="keymap__label">Leave chat</span>
+        <span class="keymap__keys"><kbd class="key key--wide">Escape</kbd></span>
+      </li>
+    </ul>
+    <p class="keymap__note">Keys are physical: ZQSD works on AZERTY keyboards.</p>
   </section>
 
   <footer class="waiting__foot">

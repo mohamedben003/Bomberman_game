@@ -1,6 +1,6 @@
 <main class="game">
   <header class="game__top">
-    <p class="game__room">Room {{ roomId() || '-' }}</p>
+    <p class="game__room">Room code {{ roomId() || '-' }}</p>
     <app-connection-banner [status]="status()" [message]="closeReason()" />
     @if (disconnected()) {
       <button class="btn btn--ghost" type="button" (click)="backToNickname()">

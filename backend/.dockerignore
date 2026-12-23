@@ -1,0 +1,11 @@
+target/
+.mvn/
+mvnw
+mvnw.cmd
+src/main/resources/application-local.yml
+.env
+.git/
+.gitignore
+*.iml
+.idea/
+.vscode/

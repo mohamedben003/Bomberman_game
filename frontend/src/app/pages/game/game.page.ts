@@ -98,14 +98,16 @@ export class GamePage implements OnInit, OnDestroy {
   });
 
   /** The player list during a match, with the slots assigned at MATCH_START. */
-  protected readonly matchPlayers = computed<readonly RoomPlayer[]>(() =>
-    this.stats().map((player) => ({
+  protected readonly matchPlayers = computed<readonly RoomPlayer[]>(() => {
+    const lobby = this.roomPlayers();
+    return this.stats().map((player) => ({
       playerId: player.playerId,
       nickname: player.nickname,
       slot: player.slot,
       connected: true,
-    })),
-  );
+      bot: lobby.find((member) => member.playerId === player.playerId)?.bot ?? false,
+    }));
+  });
 
   /**
    * Server-confirmed state that allows gameplay actions.
@@ -149,7 +151,8 @@ export class GamePage implements OnInit, OnDestroy {
   };
 
   constructor() {
-    // MATCH_END: stop everything, park the socket and show persisted results.
+    // MATCH_END: stop the loop and show persisted results. The socket stays open so
+    // the players can go back to the same room from the results page.
     effect(() => {
       const end = this.rooms.matchEnd();
       if (!end || this.navigating) {
@@ -158,7 +161,6 @@ export class GamePage implements OnInit, OnDestroy {
       this.navigating = true;
       this.stopLoop();
       this.clearHeld(true);
-      this.rooms.parkSocket();
       void this.router.navigate(['/results', end.matchId]);
     });
 

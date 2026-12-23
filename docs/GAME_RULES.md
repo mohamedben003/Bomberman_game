@@ -28,7 +28,7 @@ Angular app only displays them.
 | `POWERUP_MIN_PER_TYPE` | 3 | Guaranteed hidden bombs/flames/speed power-ups on the default map |
 | `SAFE_ZONE_ARM` | 3 | Cells kept clear from each spawn along both edges |
 | `PLAYER_HITBOX_HALF` | 0.35 tiles | Square hitbox centred on the player |
-| `CORNER_ASSIST` | 0.30 tiles | Maximum sideways nudge when turning a corner |
+| `CORNER_ASSIST` | 0.40 tiles | Maximum sideways offset for corner assist |
 | `MOVEMENT_SUBSTEP` | 0.25 tiles | Maximum movement per collision sub-step |
 | `WAITING_MS` | 20 000 | Starts when the first player joins a room |
 | `COUNTDOWN_MS` | 10 000 | "Get ready" countdown |
@@ -120,9 +120,11 @@ backend uses an injected seeded RNG so tests reproduce the same map.
   power-ups are walkable; other players never block movement, so players may share a tile.
 - Collision movement is split into sub-steps of at most 0.25 tile so a large frame delta cannot tunnel
   through a wall.
-- **Corner assist**: if the requested move is blocked and the player's offset from the centre of the
-  target lane is at most 0.30, slide the player perpendicular toward the lane centre by the smaller of
-  the offset and the movement distance, then retry. This makes turns around pillars feel smooth.
+- **Corner assist**: if the requested move is blocked because a solid cell clips the player next to
+  an open lane, and the player's offset from the centre of the target lane is at most 0.40 tiles,
+  slide the player perpendicular toward the lane centre by the smaller of the offset and the movement
+  distance, then retry. The lane ahead at the lane centre must be open. A wall face straight ahead
+  always blocks the player without sliding, and an offset above 0.40 tiles is also blocked.
 - **Own bomb pass-through**: when a player places a bomb, that player may leave the bomb's cell. Their
   id is in the bomb's passable set until their hitbox no longer overlaps the cell; after that the bomb
   is solid for everybody, including the owner. A player may never walk back through a bomb they have
@@ -269,7 +271,28 @@ These rules are implemented by the room state machine, not by the client.
 - If a disconnect leaves zero alive players, the match is a draw. Disconnected participants keep
   `DISCONNECTED`; they are not converted to `DRAW`.
 
-## 11. Randomness and reproducibility
+## 11. Solo mode (bot)
+
+- A solo room has one human (slot 0, host) and one server-side bot (slot 1). The match uses the
+  normal rules above: 2 participants, 3 lives, last player alive wins.
+- The bot is a deterministic rule-based player that runs on the server every tick. It has no
+  socket, never chats, and only calls the same engine intentions as a human: direction, stop and
+  bomb.
+- Every tick it acts in this order:
+  1. **Escape** when its cell is in a flame or in the blast of a bomb: BFS to the nearest cell that
+     no flame or bomb reaches, passing only through cells it can leave before their danger time.
+  2. **Place a bomb** only when a block or an opponent is in range, no exposed power-up is in the
+     blast, and a time-safe escape cell exists. It never bombs when it cannot leave the blast.
+  3. **Collect** the nearest reachable power-up.
+  4. **Walk** next to the nearest reachable block.
+  5. **Walk** toward the nearest reachable opponent.
+- "Danger time" of a cell is the remaining time before it turns to flame: 0 for a current flame,
+  the earliest bomb fuse for a blast cell (chain reactions included), and never for a safe cell.
+- The bot sees the same map and hidden power-ups as the engine. It does not cheat on input: it
+  obeys the same movement, bomb limit, fuse and damage rules.
+- Bots share one persisted player row (`Bot`), so match history lists them like other players.
+
+## 12. Randomness and reproducibility
 
 - Map blocks, hidden power-up positions/types and any future random events are decided by the backend.
 - The engine receives a seeded RNG; tests use fixed seeds and assert identical maps.
@@ -277,7 +300,7 @@ These rules are implemented by the room state machine, not by the client.
   to be stored.
 - The client never generates gameplay randomness.
 
-## 12. Edge-case summary
+## 13. Edge-case summary
 
 | Situation | Rule |
 |---|---|

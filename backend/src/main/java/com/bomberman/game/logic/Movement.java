@@ -60,8 +60,9 @@ public final class Movement {
 	}
 
 	/**
-	 * When a turn is blocked because the player is slightly off the target lane, slide toward the
-	 * lane centre by at most the offset and retry. This keeps turns around pillars smooth.
+	 * When a corner blocks the player because they are off the target lane, slide toward the lane
+	 * centre by at most the offset and retry. The assist needs an open lane at the lane centre:
+	 * a wall face straight ahead blocks the player and must not slide them.
 	 */
 	private static boolean tryCornerAssist(GameState state, PlayerState player, Direction direction,
 			double distance) {
@@ -69,6 +70,9 @@ public final class Movement {
 			double laneCentre = Math.floor(player.y()) + 0.5;
 			double offset = player.y() - laneCentre;
 			if (Math.abs(offset) > GameConstants.CORNER_ASSIST || Math.abs(offset) <= EPSILON) {
+				return false;
+			}
+			if (!fits(state, player, player.x() + direction.dx() * distance, laneCentre)) {
 				return false;
 			}
 			double nudge = Math.min(Math.abs(offset), distance);
@@ -82,6 +86,9 @@ public final class Movement {
 		double laneCentre = Math.floor(player.x()) + 0.5;
 		double offset = player.x() - laneCentre;
 		if (Math.abs(offset) > GameConstants.CORNER_ASSIST || Math.abs(offset) <= EPSILON) {
+			return false;
+		}
+		if (!fits(state, player, laneCentre, player.y() + direction.dy() * distance)) {
 			return false;
 		}
 		double nudge = Math.min(Math.abs(offset), distance);

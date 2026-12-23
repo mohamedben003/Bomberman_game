@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
@@ -38,16 +38,33 @@ const DETAILS: MatchDetails = {
 };
 
 describe('ResultsPage', () => {
-  function configure(get: () => ReturnType<HistoryService['get']>): void {
+  let rooms: {
+    leave: ReturnType<typeof vi.fn>;
+    joined: ReturnType<typeof vi.fn>;
+    status: ReturnType<typeof vi.fn>;
+    clearMatchEnd: ReturnType<typeof vi.fn>;
+    sendBackToRoom: ReturnType<typeof vi.fn>;
+    dismissError: ReturnType<typeof vi.fn>;
+  };
+
+  function configure(get: () => ReturnType<HistoryService['get']>, joined = false): void {
+    rooms = {
+      leave: vi.fn(),
+      joined: vi.fn(() => joined),
+      status: vi.fn(() => 'open'),
+      clearMatchEnd: vi.fn(),
+      sendBackToRoom: vi.fn(),
+      dismissError: vi.fn(),
+    };
     TestBed.configureTestingModule({
       imports: [ResultsPage],
       providers: [
         { provide: HistoryService, useValue: { get } as unknown as HistoryService },
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'm1' } } } },
-        { provide: RoomStore, useValue: { leave: vi.fn() } as unknown as RoomStore },
+        { provide: RoomStore, useValue: rooms as unknown as RoomStore },
         { provide: SessionService, useValue: { clear: vi.fn() } as unknown as SessionService },
-        { provide: GameViewService, useValue: { reset: vi.fn() } as unknown as GameViewService },
+        { provide: GameViewService, useValue: { reset: vi.fn(), match: () => null } as unknown as GameViewService },
       ],
     });
   }
@@ -64,6 +81,25 @@ describe('ResultsPage', () => {
     expect(text).toContain('Top left');
     expect(text).toContain('Eliminated');
     expect(text).toContain('Play again');
+  });
+
+  it('goes back to the same room without closing the socket', async () => {
+    configure(() => of(DETAILS), true);
+    await TestBed.compileComponents();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ResultsPage);
+    fixture.detectChanges();
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')]
+      .find((candidate) => candidate.textContent?.trim() === 'Back to room') as HTMLButtonElement;
+
+    button.click();
+
+    expect(rooms.dismissError).toHaveBeenCalledTimes(1);
+    expect(rooms.sendBackToRoom).toHaveBeenCalledTimes(1);
+    expect(rooms.leave).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/waiting']);
+    fixture.destroy();
+    expect(rooms.leave).not.toHaveBeenCalled();
   });
 
   it('shows the not-found state for an unknown match id', async () => {

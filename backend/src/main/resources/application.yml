@@ -1,6 +1,10 @@
 spring:
   application:
     name: bomberman-backend
+  task:
+    scheduling:
+      pool:
+        size: 2
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/bomberman}
     username: ${DB_USERNAME}

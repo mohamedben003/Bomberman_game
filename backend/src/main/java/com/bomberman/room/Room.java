@@ -18,19 +18,20 @@ public final class Room {
 	public static final int MAX_PLAYERS = 4;
 	public static final int MIN_PLAYERS = 2;
 
-	private final UUID id;
+	private final String id;
 	private final Instant createdAt;
 	private final Map<UUID, RoomPlayer> members = new LinkedHashMap<>();
 	private RoomPhase phase = RoomPhase.WAITING;
 	private LobbyTimer timer;
 	private MatchSession match;
+	private boolean locked;
 
-	public Room(UUID id, Instant createdAt) {
+	public Room(String id, Instant createdAt) {
 		this.id = id;
 		this.createdAt = createdAt;
 	}
 
-	public UUID id() {
+	public String id() {
 		return id;
 	}
 
@@ -62,6 +63,23 @@ public final class Room {
 		this.match = match;
 	}
 
+	public synchronized boolean locked() {
+		return locked;
+	}
+
+	public synchronized void locked(boolean locked) {
+		this.locked = locked;
+	}
+
+	/** The host is the earliest-joined member still in the room. */
+	public synchronized UUID hostId() {
+		return members.isEmpty() ? null : members.keySet().iterator().next();
+	}
+
+	public synchronized boolean isHost(UUID playerId) {
+		return playerId != null && playerId.equals(hostId());
+	}
+
 	public synchronized boolean hasNickname(String nickname) {
 		return members.values()
 			.stream()
@@ -82,6 +100,15 @@ public final class Room {
 
 	public synchronized boolean isEmpty() {
 		return members.isEmpty();
+	}
+
+	/** True when at least one member is still a real socket. */
+	public synchronized boolean hasHumans() {
+		return members.values().stream().anyMatch(member -> !member.bot());
+	}
+
+	public synchronized boolean hasBot() {
+		return members.values().stream().anyMatch(RoomPlayer::bot);
 	}
 
 	public synchronized List<RoomPlayer> members() {
@@ -110,6 +137,19 @@ public final class Room {
 		return member;
 	}
 
+	/** Adds a bot member. The caller supplies a synthetic session with a stable player id. */
+	public synchronized RoomPlayer addBot(GuestSession botSession) {
+		if (members.size() >= MAX_PLAYERS) {
+			throw new RoomFullException();
+		}
+		if (hasNickname(botSession.nickname())) {
+			throw new NicknameTakenException(botSession.nickname());
+		}
+		RoomPlayer member = new RoomPlayer(botSession, true);
+		members.put(botSession.playerId(), member);
+		return member;
+	}
+
 	public synchronized RoomPlayer remove(UUID playerId) {
 		return members.remove(playerId);
 	}
@@ -129,9 +169,9 @@ public final class Room {
 		List<RoomSnapshot.Member> rows = members.values()
 			.stream()
 			.map(member -> new RoomSnapshot.Member(member.playerId(), member.nickname(), member.slot(),
-					member.connected()))
+					member.connected(), member.bot()))
 			.toList();
-		return new RoomSnapshot(id, phase, rows, timer);
+		return new RoomSnapshot(id, phase, rows, timer, hostId(), locked);
 	}
 
 }

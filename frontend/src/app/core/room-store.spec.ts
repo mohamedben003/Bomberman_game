@@ -27,12 +27,14 @@ function roomState(count = 2): ServerMessage {
     phase: 'WAITING',
     you: { playerId: 'p0', nickname: 'Ada', slot: null },
     players: [
-      { playerId: 'p0', nickname: 'Ada', slot: null, connected: true },
-      { playerId: 'p1', nickname: 'Bob', slot: null, connected: true },
+      { playerId: 'p0', nickname: 'Ada', slot: null, connected: true, bot: false },
+      { playerId: 'p1', nickname: 'Bob', slot: null, connected: true, bot: false },
     ].slice(0, count),
     count,
     maxPlayers: 4,
-    timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123 },
+    hostPlayerId: 'p0',
+    locked: false,
+    timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123, paused: false },
   };
   return { type: 'ROOM_STATE', data: state };
 }
@@ -142,5 +144,10 @@ describe('RoomStore', () => {
     store.retryJoin('session-1');
     expect(socket.join).toHaveBeenCalledWith('session-1');
     expect(socket.connect).not.toHaveBeenCalled();
+  });
+
+  it('asks for a solo match when join is called with solo', () => {
+    store.join('session-1', null, true);
+    expect(socket.connect).toHaveBeenCalledWith('session-1', null, true);
   });
 });

@@ -29,6 +29,20 @@ const trimmedMaxLength = (control: { value: unknown }) => {
 const noControlChars = (control: { value: unknown }) =>
   typeof control.value === 'string' && /\p{Cc}/u.test(control.value) ? { controlChars: true } : null;
 
+/** Same alphabet as the server: no I, L, O, 0 or 1. Empty means public matchmaking. */
+const ROOM_CODE_PATTERN = /^[A-HJ-KM-NP-Z2-9]{6}$/;
+
+const optionalRoomCode = (control: { value: unknown }) => {
+  if (typeof control.value !== 'string') {
+    return null;
+  }
+  const code = control.value.trim().toUpperCase();
+  if (code === '') {
+    return null;
+  }
+  return ROOM_CODE_PATTERN.test(code) ? null : { roomCode: true };
+};
+
 @Component({
   selector: 'app-nickname-page',
   imports: [ReactiveFormsModule],
@@ -56,6 +70,7 @@ export class NicknamePage implements OnInit {
       this.sessions.lastNickname() ?? '',
       [trimmedRequired, trimmedMaxLength, noControlChars],
     ],
+    roomCode: [this.sessions.roomCode() ?? '', [optionalRoomCode]],
   });
 
   ngOnInit(): void {
@@ -64,6 +79,10 @@ export class NicknamePage implements OnInit {
 
   get nickname() {
     return this.form.controls.nickname;
+  }
+
+  get roomCode() {
+    return this.form.controls.roomCode;
   }
 
   /** First visible problem, or `null` while the field is still valid. */
@@ -84,14 +103,28 @@ export class NicknamePage implements OnInit {
     return 'This nickname is not valid.';
   }
 
-  submit(): void {
+  roomCodeError(): string | null {
+    const control = this.roomCode;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('roomCode')) {
+      return 'Use 6 letters or digits (no I, L, O, 0 or 1).';
+    }
+    return 'This room code is not valid.';
+  }
+
+  /** Joins a room, or starts a solo match against the bot when `solo` is true. */
+  submit(solo = false): void {
     this.serverError.set(null);
     this.notice.set(null);
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.submitting()) {
+    const valid = solo ? this.nickname.valid : this.form.valid;
+    if (!valid || this.submitting()) {
       return;
     }
 
+    const roomCode = solo ? '' : this.roomCode.value.trim().toUpperCase();
     this.submitting.set(true);
     this.sessions
       .create(this.nickname.value)
@@ -101,6 +134,8 @@ export class NicknamePage implements OnInit {
           // A new session must never inherit a parked match or the previous room.
           this.rooms.leave();
           this.view.reset();
+          this.sessions.rememberRoomCode(roomCode || null);
+          this.sessions.rememberSolo(solo);
           void this.router.navigate(['/waiting']);
         },
         error: (error: unknown) => this.serverError.set(this.describe(error)),

@@ -14,6 +14,8 @@ export interface RoomTimer {
   secondsLeft: number;
   /** Epoch milliseconds, for a smooth local countdown that never changes the phase. */
   endsAtEpochMs: number;
+  /** `true` while the host holds the timer; the remaining time does not run. */
+  paused: boolean;
 }
 
 export interface RoomPlayer {
@@ -22,6 +24,8 @@ export interface RoomPlayer {
   /** `null` until `MATCH_START`, then 0..n-1. */
   slot: number | null;
   connected: boolean;
+  /** `true` for the server-side bot of a solo room. */
+  bot: boolean;
 }
 
 export interface RoomYou {
@@ -38,6 +42,10 @@ export interface RoomState {
   /** Current player count, displayed as `count / maxPlayers`. */
   count: number;
   maxPlayers: number;
+  /** Player id of the host (the earliest-joined member); `null` only for an empty room. */
+  hostPlayerId: string | null;
+  /** `true` when automatic matchmaking skips the room; only its code lets players in. */
+  locked: boolean;
   /** `null` when no timer runs. */
   timer: RoomTimer | null;
 }

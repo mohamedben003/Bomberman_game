@@ -213,7 +213,7 @@ h1, h2, h3 {
 .history,
 .details { padding: clamp(18px, 3vw, 32px); }
 .waiting__head { min-height: 88px; padding: 14px 27px; }
-.waiting__room { color: #4d2b1a; font-size: 1rem; font-weight: 800; }
+.waiting__room { color: #4d2b1a; font-size: 1.2rem; font-weight: 800; }
 .waiting__count {
   min-width: 78px;
   padding: 5px 12px;
@@ -237,16 +237,19 @@ h1, h2, h3 {
   text-transform: uppercase;
   letter-spacing: 0.13em;
 }
-.waiting__controls dl { gap: 7px; }
-.waiting__controls div { border-bottom: 1px dashed rgb(116 64 30 / 32%); padding: 4px 0; }
-.waiting__controls dt { color: #784429; font-weight: 900; }
-.waiting__controls dd { color: #42291a; }
+.waiting__controls .keymap__row { border-bottom-color: rgb(116 64 30 / 32%); }
+.waiting__controls .keymap__label { color: #784429; }
+.waiting__controls .keymap__or,
+.waiting__controls .keymap__note { color: #7c5433; }
+.waiting__controls .key { color: #4a2716; }
 .waiting__foot { padding: 10px 0; }
 .countdown { padding: 19px 22px; }
 .countdown__value { color: #8b3a20; font-size: 2.8rem; line-height: 1; }
 .countdown__bar { height: 10px; border: 2px solid #965929; background: #f9d790; }
 .countdown__bar span { background: linear-gradient(#ffe68b, #d56b27); }
 .countdown--urgent .countdown__value { color: #b72922; }
+.countdown--paused .countdown__value { color: #7c4a2d; }
+.countdown--paused .countdown__bar span { background: linear-gradient(#e6c27c, #b07a3c); }
 
 .player-list { gap: 6px; }
 .player-list__row,

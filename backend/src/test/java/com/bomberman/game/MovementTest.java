@@ -51,17 +51,46 @@ class MovementTest {
 	}
 
 	@Test
-	void slidesTowardTheLaneCentreWhenATurnIsBlocked() {
+	void doesNotSlideAgainstAWallFace() {
 		GameEngine engine = EngineTestWorld.engine(2);
 		EngineTestWorld.fill(engine, 2, 1, Tile.WALL);
 		PlayerState player = engine.players().getFirst();
 		player.position(1.65, 1.52);
 		engine.setDirection(0, Direction.RIGHT);
 
-		engine.step(GameConstants.SERVER_TICK_MS);
+		EngineTestWorld.stepTicks(engine, 5);
 
-		assertThat(player.y()).isCloseTo(1.5, within(0.001));
+		assertThat(player.y()).isEqualTo(1.52);
 		assertThat(player.x()).isEqualTo(1.65);
+		assertThat(player.moving()).isFalse();
+	}
+
+	@Test
+	void slidesIntoTheLaneFromNearAValidCorner() {
+		GameEngine engine = EngineTestWorld.engine(2);
+		EngineTestWorld.fill(engine, 4, 4, Tile.WALL);
+		PlayerState player = engine.players().getFirst();
+		player.position(5.5, 5.15);
+		engine.setDirection(0, Direction.LEFT);
+
+		EngineTestWorld.stepTicks(engine, 10);
+
+		assertThat(player.y()).isGreaterThan(5.3);
+		assertThat(player.x()).isLessThan(5.3);
+	}
+
+	@Test
+	void doesNotSlideFromAFarEdgeCorner() {
+		GameEngine engine = EngineTestWorld.engine(2);
+		EngineTestWorld.fill(engine, 4, 4, Tile.WALL);
+		PlayerState player = engine.players().getFirst();
+		player.position(5.5, 5.05);
+		engine.setDirection(0, Direction.LEFT);
+
+		EngineTestWorld.stepTicks(engine, 10);
+
+		assertThat(player.y()).isEqualTo(5.05);
+		assertThat(player.x()).isGreaterThan(5.3);
 	}
 
 	@Test

@@ -1,5 +1,7 @@
 package com.bomberman.room;
 
+import com.bomberman.room.dto.MatchStartPayload;
+import com.bomberman.room.event.MatchStartEvent;
 import com.bomberman.room.event.RoomStateEvent;
 import com.bomberman.session.GuestSession;
 import org.junit.jupiter.api.Test;
@@ -22,7 +24,8 @@ class RoomServiceTest {
 
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-01T18:00:00Z"));
 	private final RecordingPublisher events = new RecordingPublisher();
-	private final RoomService rooms = new RoomService(new RoomManager(), clock, events);
+	private final RoomManager manager = new RoomManager();
+	private final RoomService rooms = new RoomService(manager, clock, events);
 
 	@Test
 	void theFirstPlayerStartsTheTwentySecondWaitingTimer() {
@@ -183,6 +186,99 @@ class RoomServiceTest {
 		rooms.leave(room.id(), bob.playerId());
 
 		assertThat(events.events).anyMatch(RoomStateEvent.class::isInstance);
+	}
+
+	@Test
+	void soloRoomIsPrivateWithTheHumanAsHostAndOneBot() {
+		GuestSession ada = guest("Ada");
+
+		RoomSnapshot room = rooms.joinSolo(ada);
+
+		assertThat(room.locked()).isTrue();
+		assertThat(room.phase()).isEqualTo(RoomPhase.WAITING);
+		assertThat(room.timer()).isNull();
+		assertThat(room.hostPlayerId()).isEqualTo(ada.playerId());
+		assertThat(room.members()).extracting(RoomSnapshot.Member::bot).containsExactly(false, true);
+		assertThat(room.members().get(1).playerId()).isEqualTo(RoomService.BOT_PLAYER_ID);
+	}
+
+	@Test
+	void soloRoomStartsAtOnceWithTheHumanInSlotZero() {
+		GuestSession ada = guest("Ada");
+		RoomSnapshot room = rooms.joinSolo(ada);
+		events.clear();
+
+		assertThat(rooms.startNow(room.id(), ada.playerId())).isEqualTo(ActionStatus.OK);
+
+		assertThat(rooms.snapshot(room.id()).orElseThrow().phase()).isEqualTo(RoomPhase.PLAYING);
+		assertThat(events.events).anyMatch(MatchStartEvent.class::isInstance);
+		MatchStartPayload start = rooms.matchStart(room.id(), ada.playerId()).orElseThrow();
+		assertThat(start.players()).extracting(MatchStartPayload.MatchPlayer::slot).containsExactly(0, 1);
+	}
+
+	@Test
+	void aSoloRoomClosesWhenItsHumanLeaves() {
+		GuestSession ada = guest("Ada");
+		RoomSnapshot room = rooms.joinSolo(ada);
+
+		rooms.leave(room.id(), ada.playerId());
+
+		assertThat(rooms.roomCount()).isZero();
+		assertThat(rooms.snapshot(room.id())).isEmpty();
+	}
+
+	@Test
+	void aSoloRoomStartsTheNextMatchWithoutWaiting() {
+		GuestSession ada = guest("Ada");
+		RoomSnapshot room = rooms.joinSolo(ada);
+		rooms.startNow(room.id(), ada.playerId());
+		manager.get(room.id()).orElseThrow().phase(RoomPhase.FINISHED);
+		events.clear();
+
+		assertThat(rooms.backToRoom(room.id(), ada.playerId())).isEqualTo(ActionStatus.OK);
+
+		RoomSnapshot next = rooms.snapshot(room.id()).orElseThrow();
+		assertThat(next.phase()).isEqualTo(RoomPhase.PLAYING);
+		assertThat(next.members()).extracting(RoomSnapshot.Member::slot).containsExactly(0, 1);
+		assertThat(events.events).anyMatch(MatchStartEvent.class::isInstance);
+	}
+
+	@Test
+	void aSecondBackToRoomKeepsTheWaitingRoomAndItsTimer() {
+		GuestSession ada = guest("Ada");
+		GuestSession bob = guest("Bob");
+		RoomSnapshot room = rooms.join(ada);
+		rooms.join(bob);
+		manager.get(room.id()).orElseThrow().phase(RoomPhase.FINISHED);
+		assertThat(rooms.backToRoom(room.id(), ada.playerId())).isEqualTo(ActionStatus.OK);
+		clock.advance(Duration.ofSeconds(5));
+		events.clear();
+
+		assertThat(rooms.backToRoom(room.id(), bob.playerId())).isEqualTo(ActionStatus.OK);
+
+		RoomSnapshot after = rooms.snapshot(room.id()).orElseThrow();
+		assertThat(after.phase()).isEqualTo(RoomPhase.WAITING);
+		assertThat(after.timer().kind()).isEqualTo(TimerKind.WAITING);
+		assertThat(after.timer().secondsLeft(clock.instant())).isEqualTo(15);
+		assertThat(events.events).anyMatch(RoomStateEvent.class::isInstance);
+		assertThat(events.events).noneMatch(MatchStartEvent.class::isInstance);
+	}
+
+	@Test
+	void aNonMemberCannotSendBackToRoom() {
+		RoomSnapshot room = rooms.join(guest("Ada"));
+		manager.get(room.id()).orElseThrow().phase(RoomPhase.FINISHED);
+
+		assertThat(rooms.backToRoom(room.id(), UUID.randomUUID())).isEqualTo(ActionStatus.INVALID);
+		assertThat(rooms.snapshot(room.id()).orElseThrow().phase()).isEqualTo(RoomPhase.FINISHED);
+	}
+
+	@Test
+	void botNicknameAvoidsTheHumanNickname() {
+		RoomSnapshot room = rooms.joinSolo(guest("Bot"));
+
+		assertThat(room.members()).extracting(RoomSnapshot.Member::nickname)
+			.containsExactly("Bot", "Bot 2");
 	}
 
 	private static GuestSession guest(String nickname) {
