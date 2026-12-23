@@ -30,6 +30,14 @@ public final class Bombs {
 		if (state.tile(cell) != Tile.FLOOR) {
 			return false;
 		}
+		// A bomb cannot be placed on a cell occupied by another living player. This keeps a bomb
+		// from trapping that player, who cannot walk through a bomb they do not own.
+		for (PlayerState other : state.players()) {
+			if (other != player && other.alive()
+					&& other.cellX() == cellX && other.cellY() == cellY) {
+				return false;
+			}
+		}
 		Bomb bomb = new Bomb(state.nextBombId(), player.slot(), cellX, cellY, player.range(),
 				state.elapsedMs() + GameConstants.BOMB_FUSE_MS);
 		state.bombs().add(bomb);

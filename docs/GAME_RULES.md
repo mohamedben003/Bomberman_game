@@ -137,8 +137,8 @@ backend uses an injected seeded RNG so tests reproduce the same map.
 
 ### 4.1 Placement
 
-- Allowed only while alive, in `PLAYING`, when `activeBombs < maxBombs`, and when the centre cell is
-  `FLOOR`.
+- Allowed only while alive, in `PLAYING`, when `activeBombs < maxBombs`, when the centre cell is
+  `FLOOR`, and when no other living player stands on that cell.
 - The bomb captures the player's current `range` at placement. Later flame power-ups do not change an
   already placed bomb.
 - The centre cell becomes `BOMB`, `activeBombs` increases, and the bomb is scheduled to explode after
@@ -284,6 +284,7 @@ These rules are implemented by the room state machine, not by the client.
 | Situation | Rule |
 |---|---|
 | Player places a bomb and stays on it | Bomb remains passable for them; explosion can hurt them |
+| Player places a bomb on a cell occupied by another player | Rejected; no bomb is placed |
 | Player leaves a bomb, then tries to return | Solid; movement is blocked |
 | Two flames overlap a cell | One flame with the later expiry |
 | Two bombs trigger each other | Both explode in the same tick, each exactly once |
