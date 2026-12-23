@@ -44,9 +44,6 @@ public class RoomService {
 
 	public static final long WAITING_MS = 20_000;
 	public static final long COUNTDOWN_MS = 10_000;
-	/** Stable player row for every bot, created by the V2 migration. */
-	public static final UUID BOT_PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-00000000b07b");
-	public static final String BOT_NICKNAME = "Bot";
 	private static final long ROOM_STATE_INTERVAL_MS = 1_000;
 
 	private final RoomManager manager;
@@ -120,29 +117,8 @@ public class RoomService {
 	}
 
 	/**
-	 * Creates a new private solo room with the guest and one bot. The room is locked, so automatic
-	 * matchmaking never adds strangers. The caller starts the match right after binding the socket
-	 * (see {@link #startNow(String, UUID)}).
-	 */
-	public RoomSnapshot joinSolo(GuestSession guest) {
-		RoomSnapshot snapshot;
-		synchronized (this) {
-			Instant now = clock.instant();
-			Room room = new Room(uniqueCode(), now);
-			manager.add(room);
-			room.locked(true);
-			room.add(guest);
-			room.addBot(new GuestSession(UUID.randomUUID(), BOT_PLAYER_ID, botNickname(room), now));
-			lastStateBroadcast.put(room.id(), now.toEpochMilli());
-			snapshot = room.snapshot();
-		}
-		return snapshot;
-	}
-
-	/**
 	 * Removes a player. During the countdown a departure below two players cancels it; during a
-	 * match the player forfeits their lives and the winner check runs for everyone else. A room
-	 * without any human member left is closed.
+	 * match the player forfeits their lives and the winner check runs for everyone else.
 	 */
 	public Optional<RoomSnapshot> leave(String roomId, UUID playerId) {
 		RoomSnapshot snapshot;
@@ -160,8 +136,7 @@ public class RoomService {
 			if (removed == null) {
 				return Optional.empty();
 			}
-			boolean hasHumans = room.hasHumans();
-			if (!hasHumans && phaseBefore != RoomPhase.PLAYING) {
+			if (room.isEmpty()) {
 				manager.remove(roomId);
 				lastStateBroadcast.remove(roomId);
 				return Optional.empty();
@@ -193,11 +168,6 @@ public class RoomService {
 				chat = removed.nickname() + " left the room.";
 			}
 			snapshot = room.snapshot();
-			if (!hasHumans) {
-				// Solo room: the match result is already captured above; drop the room itself.
-				manager.remove(roomId);
-				lastStateBroadcast.remove(roomId);
-			}
 		}
 		publishState(snapshot.id());
 		publishChat(snapshot.id(), chat);
@@ -322,14 +292,12 @@ public class RoomService {
 	}
 
 	/**
-	 * Any member returns a finished room to the waiting phase for another match. A solo room
-	 * (one human plus a bot) starts the next match right away instead of waiting. A member who
+	 * Any member returns a finished room to the waiting phase for another match. A member who
 	 * sends it after another member already returned (or after the next match started) only gets
 	 * the current state again: the room is reset once, never twice, so a double click or a second
 	 * player cannot fail.
 	 */
 	public ActionStatus backToRoom(String roomId, UUID playerId) {
-		boolean restarted = false;
 		synchronized (this) {
 			Room room = manager.get(roomId).orElse(null);
 			if (room == null) {
@@ -345,16 +313,9 @@ public class RoomService {
 				room.clearSlots();
 				room.timer(LobbyTimer.running(TimerKind.WAITING, now.plusMillis(WAITING_MS)));
 				lastStateBroadcast.put(room.id(), now.toEpochMilli());
-				if (room.hasBot()) {
-					startMatch(room);
-					restarted = true;
-				}
 			}
 		}
 		publishState(roomId);
-		if (restarted) {
-			announceMatchStart(roomId);
-		}
 		return ActionStatus.OK;
 	}
 
@@ -421,7 +382,6 @@ public class RoomService {
 				return;
 			}
 			boolean tilesChanged = match.applyPending();
-			match.applyBots();
 			GameEngine.StepResult step = match.engine().step(GameConstants.SERVER_TICK_MS);
 			tilesChanged |= step.tilesChanged();
 			eliminations = step.eliminatedNicknames();
@@ -542,7 +502,7 @@ public class RoomService {
 		int slot = 0;
 		for (RoomPlayer member : room.members()) {
 			room.assignSlot(member.playerId(), slot);
-			participants.add(new Participant(member.playerId(), member.nickname(), slot, member.bot()));
+			participants.add(new Participant(member.playerId(), member.nickname(), slot));
 			slot++;
 		}
 		GameEngine engine = new GameEngine(participants, System.nanoTime());
@@ -599,17 +559,6 @@ public class RoomService {
 		}
 		return new MatchEndPayload(match.matchId(), result.outcome(), winner, List.copyOf(players),
 				match.startedAt().toString(), endedAt.toString(), duration);
-	}
-
-	/** "Bot", or "Bot 2", "Bot 3"... when a human already uses that nickname. */
-	private static String botNickname(Room room) {
-		String nickname = BOT_NICKNAME;
-		int suffix = 2;
-		while (room.hasNickname(nickname)) {
-			nickname = BOT_NICKNAME + " " + suffix;
-			suffix++;
-		}
-		return nickname;
 	}
 
 	/** Picks a six-character code that no active room uses yet. Caller holds the service lock. */

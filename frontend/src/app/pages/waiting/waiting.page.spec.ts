@@ -30,8 +30,8 @@ const ROOM: RoomState = {
   phase: 'WAITING',
   you: { playerId: 'p0', nickname: 'Ada', slot: null },
   players: [
-    { playerId: 'p0', nickname: 'Ada', slot: null, connected: true, bot: false },
-    { playerId: 'p1', nickname: 'Bob', slot: null, connected: true, bot: false },
+    { playerId: 'p0', nickname: 'Ada', slot: null, connected: true },
+    { playerId: 'p1', nickname: 'Bob', slot: null, connected: true },
   ],
   count: 2,
   maxPlayers: 4,
@@ -52,7 +52,7 @@ describe('WaitingPage', () => {
         {
           provide: SessionService,
           useValue: {
-            sessionId: signal('session-1'), roomCode: signal(null), solo: signal(false), clear: vi.fn(),
+            sessionId: signal('session-1'), roomCode: signal(null), clear: vi.fn(),
           },
         },
         provideRouter([]),
@@ -108,7 +108,7 @@ describe('WaitingPage routing', () => {
         { provide: GameSocketService, useValue: socket },
         { provide: SessionService, useValue: {
           sessionId, active: () => sessionId() !== null, clear: clearSession,
-          roomCode: signal(null), solo: signal(false),
+          roomCode: signal(null),
         } },
         provideRouter([
           { path: 'waiting', component: WaitingPage },

@@ -24,8 +24,6 @@ export interface RoomPlayer {
   /** `null` until `MATCH_START`, then 0..n-1. */
   slot: number | null;
   connected: boolean;
-  /** `true` for the server-side bot of a solo room. */
-  bot: boolean;
 }
 
 export interface RoomYou {

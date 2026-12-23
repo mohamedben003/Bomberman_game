@@ -27,8 +27,8 @@ function roomState(count = 2): ServerMessage {
     phase: 'WAITING',
     you: { playerId: 'p0', nickname: 'Ada', slot: null },
     players: [
-      { playerId: 'p0', nickname: 'Ada', slot: null, connected: true, bot: false },
-      { playerId: 'p1', nickname: 'Bob', slot: null, connected: true, bot: false },
+      { playerId: 'p0', nickname: 'Ada', slot: null, connected: true },
+      { playerId: 'p1', nickname: 'Bob', slot: null, connected: true },
     ].slice(0, count),
     count,
     maxPlayers: 4,
@@ -146,8 +146,8 @@ describe('RoomStore', () => {
     expect(socket.connect).not.toHaveBeenCalled();
   });
 
-  it('asks for a solo match when join is called with solo', () => {
-    store.join('session-1', null, true);
-    expect(socket.connect).toHaveBeenCalledWith('session-1', null, true);
+  it('passes the room code to the socket when join is called with a code', () => {
+    store.join('session-1', 'K7M2QX');
+    expect(socket.connect).toHaveBeenCalledWith('session-1', 'K7M2QX');
   });
 });

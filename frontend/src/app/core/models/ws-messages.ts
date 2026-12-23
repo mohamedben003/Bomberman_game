@@ -31,7 +31,7 @@ export type ServerMessageType =
 export type EmptyPayload = Record<string, never>;
 
 export type ClientMessage =
-  | { type: 'JOIN'; data: { sessionId: string; roomCode?: string; solo?: boolean } }
+  | { type: 'JOIN'; data: { sessionId: string; roomCode?: string } }
   | { type: 'CHAT'; data: { text: string } }
   | { type: 'MOVE'; data: { direction: Direction } }
   | { type: 'STOP'; data: EmptyPayload }

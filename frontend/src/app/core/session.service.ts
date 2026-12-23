@@ -17,7 +17,6 @@ export class SessionService {
   private readonly state = signal<GuestSession | null>(null);
   private readonly lastNicknameState = signal<string | null>(null);
   private readonly roomCodeState = signal<string | null>(null);
-  private readonly soloState = signal(false);
 
   readonly session = this.state.asReadonly();
   readonly sessionId = computed(() => this.state()?.sessionId ?? null);
@@ -27,8 +26,6 @@ export class SessionService {
   readonly lastNickname = this.lastNicknameState.asReadonly();
   /** Optional code typed on the nickname form; sent in `JOIN` to target one room. */
   readonly roomCode = this.roomCodeState.asReadonly();
-  /** `true` when the next `JOIN` asks for a private room with one bot. */
-  readonly solo = this.soloState.asReadonly();
 
   create(nickname: string): Observable<GuestSession> {
     const body = { nickname: nickname.trim() };
@@ -48,16 +45,10 @@ export class SessionService {
     this.roomCodeState.set(normalized.length > 0 ? normalized : null);
   }
 
-  /** Remembers whether the next `JOIN` is a solo match against the bot. */
-  rememberSolo(solo: boolean): void {
-    this.soloState.set(solo);
-  }
-
   /** Ends the session but remembers the nickname for the next one. */
   clear(): void {
     this.state.set(null);
     this.roomCodeState.set(null);
-    this.soloState.set(false);
   }
 
   /** Forgets the session and the remembered nickname. */
@@ -65,6 +56,5 @@ export class SessionService {
     this.state.set(null);
     this.lastNicknameState.set(null);
     this.roomCodeState.set(null);
-    this.soloState.set(false);
   }
 }

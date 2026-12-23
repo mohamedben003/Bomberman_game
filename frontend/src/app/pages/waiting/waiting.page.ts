@@ -98,7 +98,7 @@ export class WaitingPage implements OnInit, OnDestroy {
   ngOnInit(): void {
     const sessionId = this.sessions.sessionId();
     if (sessionId) {
-      this.rooms.join(sessionId, this.sessions.roomCode(), this.sessions.solo());
+      this.rooms.join(sessionId, this.sessions.roomCode());
     }
   }
 
@@ -155,7 +155,7 @@ export class WaitingPage implements OnInit, OnDestroy {
       return;
     }
     this.rooms.dismissError();
-    this.rooms.retryJoin(sessionId, this.sessions.roomCode(), this.sessions.solo());
+    this.rooms.retryJoin(sessionId, this.sessions.roomCode());
   }
 
   protected leave(): void {

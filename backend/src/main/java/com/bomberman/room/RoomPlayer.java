@@ -6,21 +6,11 @@ import com.bomberman.session.GuestSession;
 public final class RoomPlayer {
 
 	private final GuestSession session;
-	private final boolean bot;
 	private Integer slot;
 	private boolean connected = true;
 
 	RoomPlayer(GuestSession session) {
-		this(session, false);
-	}
-
-	RoomPlayer(GuestSession session, boolean bot) {
 		this.session = session;
-		this.bot = bot;
-	}
-
-	public boolean bot() {
-		return bot;
 	}
 
 	public GuestSession session() {

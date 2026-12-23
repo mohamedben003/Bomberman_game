@@ -21,7 +21,7 @@ const room: Extract<ServerMessage, { type: 'ROOM_STATE' }> = {
   data: {
     roomId: 'room-1', phase: 'COUNTDOWN',
     you: { playerId: 'p0', nickname: 'Ada', slot: null },
-    players: [{ playerId: 'p0', nickname: 'Ada', slot: null, connected: true, bot: false }],
+    players: [{ playerId: 'p0', nickname: 'Ada', slot: null, connected: true }],
     count: 1, maxPlayers: 4, hostPlayerId: 'p0', locked: false, timer: null,
   },
 };

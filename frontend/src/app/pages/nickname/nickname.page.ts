@@ -114,17 +114,16 @@ export class NicknamePage implements OnInit {
     return 'This room code is not valid.';
   }
 
-  /** Joins a room, or starts a solo match against the bot when `solo` is true. */
-  submit(solo = false): void {
+  /** Joins a room. */
+  submit(): void {
     this.serverError.set(null);
     this.notice.set(null);
     this.form.markAllAsTouched();
-    const valid = solo ? this.nickname.valid : this.form.valid;
-    if (!valid || this.submitting()) {
+    if (!this.form.valid || this.submitting()) {
       return;
     }
 
-    const roomCode = solo ? '' : this.roomCode.value.trim().toUpperCase();
+    const roomCode = this.roomCode.value.trim().toUpperCase();
     this.submitting.set(true);
     this.sessions
       .create(this.nickname.value)
@@ -135,7 +134,6 @@ export class NicknamePage implements OnInit {
           this.rooms.leave();
           this.view.reset();
           this.sessions.rememberRoomCode(roomCode || null);
-          this.sessions.rememberSolo(solo);
           void this.router.navigate(['/waiting']);
         },
         error: (error: unknown) => this.serverError.set(this.describe(error)),

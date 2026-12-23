@@ -217,11 +217,6 @@ All messages use `{ "type": "...", "data": { ... } }`.
 ```
 
 - Valid only as the first message and only once.
-- `solo` is optional. When `true`, the server creates a new **locked** room with the player and
-  one server-side bot (`Bot`), ignores `roomCode`, and starts the match at once: `ROOM_STATE` is
-  followed directly by `MATCH_START` and the tick 0 snapshot. No countdown and no `WAITING` timer.
-  The player is the host. In this room `size` counts the bot, so `START_NOW` and `BACK_TO_ROOM`
-  work as usual.
 - `roomCode` is optional. Omitted or blank: automatic matchmaking, which skips locked rooms. Present:
   joins that exact room, even when it is locked. The server trims it and converts it to uppercase.
 - The server resolves the session, checks membership/nickname, matchmakes if needed, and sends
@@ -319,8 +314,6 @@ All messages use `{ "type": "...", "data": { ... } }`.
 - Any member of the room. In a `FINISHED` room it resets the room to `WAITING`: the previous match
   is dropped, slots are cleared and a fresh 20 s `WAITING` timer starts. The existing members and the
   host stay in the room; a locked room stays locked. `ROOM_STATE` is broadcast to every member.
-- A solo room (one human plus a bot) skips the waiting phase: `ROOM_STATE` is broadcast and the next
-  match starts at once (`MATCH_START` + tick 0), like `START_NOW`. The human always gets slot 0.
 - `BACK_TO_ROOM` is safe to repeat. When another member already returned (room in `WAITING`,
   `COUNTDOWN` or `PLAYING`) or the same client sends it twice, the room is not reset again: the
   running timer or match continues and the member only receives `ROOM_STATE` again.
@@ -344,7 +337,7 @@ runs. It is **not** sent every game tick.
     "phase": "WAITING",
     "you": { "playerId": "c2a9…", "nickname": "Ada", "slot": null },
     "players": [
-      { "playerId": "c2a9…", "nickname": "Ada", "slot": null, "connected": true, "bot": false }
+      { "playerId": "c2a9…", "nickname": "Ada", "slot": null, "connected": true }
     ],
     "count": 1,
     "maxPlayers": 4,
@@ -373,9 +366,6 @@ runs. It is **not** sent every game tick.
   `secondsLeft` keeps the remaining time and the timer does not expire.
 - `players` is ordered by join order; during `PLAYING` it is not re-sent per tick (snapshots carry
   lives/alive).
-- `players[].bot` is `true` for the bot of a solo room. A bot always sits after the human and
-  never becomes the host. If a human already uses the nickname `Bot`, the bot is named `Bot 2`
-  (then `Bot 3`, ...).
 
 ### 5.2 `CHAT`
 
@@ -630,9 +620,3 @@ and at least once per second while a timer runs, so all clients see the same cou
   documented corner mapping because only the corner is persisted.
 - Room broadcasts go only to sockets bound to that room. The tick service never holds a room lock
   while sending JSON or writing to the database.
-- A solo match runs the bot on the server: every tick, before the engine step, `BotBrain` reads the
-  world for the bot slot and calls the same `setDirection` / `stop` / `placeBomb` intentions a
-  socket would send (see GAME_RULES.md §11). The bot has no socket and does not chat.
-- A solo room closes as soon as its last human leaves; its last match is still persisted before
-  the room is removed. All bots reuse the player row `00000000-0000-0000-0000-00000000b07b`
-  (`Bot`), created by migration `V2__bot_player.sql`.

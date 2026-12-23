@@ -1,6 +1,5 @@
 package com.bomberman.room;
 
-import com.bomberman.game.BotBrain;
 import com.bomberman.game.GameEngine;
 import com.bomberman.game.model.MatchResult;
 import com.bomberman.game.model.Participant;
@@ -21,7 +20,6 @@ public final class MatchSession {
 	private final GameEngine engine;
 	private final List<Participant> participants;
 	private final Deque<MatchAction> pendingActions = new ArrayDeque<>();
-	private final List<BotBrain> bots;
 	private boolean started;
 	private boolean finished;
 	private MatchResult result;
@@ -31,10 +29,6 @@ public final class MatchSession {
 		this.startedAt = startedAt;
 		this.engine = engine;
 		this.participants = List.copyOf(participants);
-		this.bots = participants.stream()
-			.filter(Participant::bot)
-			.map(participant -> new BotBrain(participant.slot()))
-			.toList();
 	}
 
 	public UUID matchId() {
@@ -80,13 +74,6 @@ public final class MatchSession {
 			}
 		}
 		return tilesChanged;
-	}
-
-	/** Lets every bot choose its intention for the next step. Runs under the room lock. */
-	public void applyBots() {
-		for (BotBrain bot : bots) {
-			bot.think(engine);
-		}
 	}
 
 	/** True once MATCH_START and the tick 0 snapshot have been sent; ticking waits for it. */

@@ -99,13 +99,11 @@ export class GamePage implements OnInit, OnDestroy {
 
   /** The player list during a match, with the slots assigned at MATCH_START. */
   protected readonly matchPlayers = computed<readonly RoomPlayer[]>(() => {
-    const lobby = this.roomPlayers();
     return this.stats().map((player) => ({
       playerId: player.playerId,
       nickname: player.nickname,
       slot: player.slot,
       connected: true,
-      bot: lobby.find((member) => member.playerId === player.playerId)?.bot ?? false,
     }));
   });
 

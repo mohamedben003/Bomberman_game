@@ -181,21 +181,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 			}
 
 			String roomCode = null;
-			boolean solo = false;
 			if (data != null) {
 				JsonNode codeNode = data.get("roomCode");
 				if (codeNode != null && codeNode.isTextual()) {
 					roomCode = codeNode.asText();
 				}
-				JsonNode soloNode = data.get("solo");
-				if (soloNode != null && soloNode.isBoolean()) {
-					solo = soloNode.asBoolean();
-				}
 			}
 
 			RoomSnapshot snapshot;
 			try {
-				snapshot = solo ? rooms.joinSolo(guest) : rooms.join(guest, roomCode);
+				snapshot = rooms.join(guest, roomCode);
 			}
 			catch (NicknameTakenException exception) {
 				sendErrorAndClose(session, "NICKNAME_TAKEN", "That nickname is already used in this room.");
@@ -219,12 +214,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 				sendError(session, "ALREADY_IN_ROOM", "This session is already connected.", false);
 				return;
 			}
-			if (solo) {
-				// Solo room: ROOM_STATE, then MATCH_START and tick 0 right away.
-				rooms.startNow(snapshot.id(), guest.playerId());
-			} else {
-				rooms.announceJoin(snapshot.id(), guest.nickname());
-			}
+			rooms.announceJoin(snapshot.id(), guest.nickname());
 		}
 	}
 

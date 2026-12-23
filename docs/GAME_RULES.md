@@ -271,28 +271,7 @@ These rules are implemented by the room state machine, not by the client.
 - If a disconnect leaves zero alive players, the match is a draw. Disconnected participants keep
   `DISCONNECTED`; they are not converted to `DRAW`.
 
-## 11. Solo mode (bot)
-
-- A solo room has one human (slot 0, host) and one server-side bot (slot 1). The match uses the
-  normal rules above: 2 participants, 3 lives, last player alive wins.
-- The bot is a deterministic rule-based player that runs on the server every tick. It has no
-  socket, never chats, and only calls the same engine intentions as a human: direction, stop and
-  bomb.
-- Every tick it acts in this order:
-  1. **Escape** when its cell is in a flame or in the blast of a bomb: BFS to the nearest cell that
-     no flame or bomb reaches, passing only through cells it can leave before their danger time.
-  2. **Place a bomb** only when a block or an opponent is in range, no exposed power-up is in the
-     blast, and a time-safe escape cell exists. It never bombs when it cannot leave the blast.
-  3. **Collect** the nearest reachable power-up.
-  4. **Walk** next to the nearest reachable block.
-  5. **Walk** toward the nearest reachable opponent.
-- "Danger time" of a cell is the remaining time before it turns to flame: 0 for a current flame,
-  the earliest bomb fuse for a blast cell (chain reactions included), and never for a safe cell.
-- The bot sees the same map and hidden power-ups as the engine. It does not cheat on input: it
-  obeys the same movement, bomb limit, fuse and damage rules.
-- Bots share one persisted player row (`Bot`), so match history lists them like other players.
-
-## 12. Randomness and reproducibility
+## 11. Randomness and reproducibility
 
 - Map blocks, hidden power-up positions/types and any future random events are decided by the backend.
 - The engine receives a seeded RNG; tests use fixed seeds and assert identical maps.
@@ -300,7 +279,7 @@ These rules are implemented by the room state machine, not by the client.
   to be stored.
 - The client never generates gameplay randomness.
 
-## 13. Edge-case summary
+## 12. Edge-case summary
 
 | Situation | Rule |
 |---|---|

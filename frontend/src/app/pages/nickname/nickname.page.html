@@ -59,15 +59,6 @@
       <button class="btn" type="submit" [disabled]="submitting()">
         {{ submitting() ? 'Joining…' : 'Join a room' }}
       </button>
-      <button
-        class="btn btn--ghost"
-        type="button"
-        (click)="submit(true)"
-        [disabled]="submitting()"
-      >
-        Play vs bot
-      </button>
-      <p class="hint">Play vs bot starts a private match against the computer. No room code is needed.</p>
     </form>
   </section>
 </main>

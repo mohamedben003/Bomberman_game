@@ -7,7 +7,7 @@ import java.util.UUID;
 public record RoomSnapshot(String id, RoomPhase phase, List<Member> members, LobbyTimer timer,
 		UUID hostPlayerId, boolean locked) {
 
-	public record Member(UUID playerId, String nickname, Integer slot, boolean connected, boolean bot) {
+	public record Member(UUID playerId, String nickname, Integer slot, boolean connected) {
 	}
 
 	public int count() {

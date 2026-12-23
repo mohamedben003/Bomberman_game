@@ -31,9 +31,6 @@ export class PlayerListComponent {
   readonly hostId = input<string | null>(null);
 
   protected state(player: RoomPlayer): string {
-    if (player.bot) {
-      return 'bot';
-    }
     if (!player.connected) {
       return 'left';
     }

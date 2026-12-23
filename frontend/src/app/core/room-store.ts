@@ -45,20 +45,20 @@ export class RoomStore {
   }
 
   /** Connects the tab's single socket; `JOIN` is sent by the socket service. */
-  join(sessionId: string, roomCode: string | null = null, solo = false): void {
-    if (roomCode || solo) {
-      this.socket.connect(sessionId, roomCode, solo);
+  join(sessionId: string, roomCode: string | null = null): void {
+    if (roomCode) {
+      this.socket.connect(sessionId, roomCode);
     } else {
       this.socket.connect(sessionId);
     }
   }
 
   /** Retries `JOIN` after a non-fatal error such as `ROOM_FULL`. */
-  retryJoin(sessionId: string, roomCode: string | null = null, solo = false): void {
+  retryJoin(sessionId: string, roomCode: string | null = null): void {
     if (this.socket.status() === 'open') {
       this.socket.join(sessionId);
     } else {
-      this.join(sessionId, roomCode, solo);
+      this.join(sessionId, roomCode);
     }
   }
 

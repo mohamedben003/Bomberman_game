@@ -19,7 +19,7 @@ public record RoomStatePayload(String roomId, RoomPhase phase, YouPlayer you, Li
 		List<LobbyPlayer> players = room.members()
 			.stream()
 			.map(member -> new LobbyPlayer(member.playerId(), member.nickname(), member.slot(),
-					member.connected(), member.bot()))
+					member.connected()))
 			.toList();
 		RoomSnapshot.Member viewer = room.members()
 			.stream()
@@ -42,7 +42,7 @@ public record RoomStatePayload(String roomId, RoomPhase phase, YouPlayer you, Li
 	public record YouPlayer(UUID playerId, String nickname, Integer slot) {
 	}
 
-	public record LobbyPlayer(UUID playerId, String nickname, Integer slot, boolean connected, boolean bot) {
+	public record LobbyPlayer(UUID playerId, String nickname, Integer slot, boolean connected) {
 	}
 
 	public record LobbyTimer(String kind, long secondsLeft, long endsAtEpochMs, boolean paused) {

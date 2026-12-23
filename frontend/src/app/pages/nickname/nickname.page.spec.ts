@@ -21,7 +21,6 @@ describe('NicknamePage', () => {
   const leave = vi.fn();
   const reset = vi.fn();
   const rememberRoomCode = vi.fn();
-  const rememberSolo = vi.fn();
 
   function configure(reason: string | null = null): void {
     TestBed.configureTestingModule({
@@ -34,7 +33,6 @@ describe('NicknamePage', () => {
             roomCode: () => null,
             create,
             rememberRoomCode,
-            rememberSolo,
           } as unknown as SessionService,
         },
         { provide: RoomStore, useValue: { leave } as unknown as RoomStore },
@@ -54,7 +52,6 @@ describe('NicknamePage', () => {
     leave.mockClear();
     reset.mockClear();
     rememberRoomCode.mockClear();
-    rememberSolo.mockClear();
   });
 
   it('pre-fills the last nickname so play again is one click', async () => {
@@ -105,23 +102,6 @@ describe('NicknamePage', () => {
     expect(leave).toHaveBeenCalledTimes(1);
     expect(reset).toHaveBeenCalledTimes(1);
     expect(rememberRoomCode).toHaveBeenCalledWith(null);
-    expect(rememberSolo).toHaveBeenCalledWith(false);
-    expect(navigate).toHaveBeenCalledWith(['/waiting']);
-  });
-
-  it('starts a solo match without a room code even when the code field is invalid', async () => {
-    configure();
-    await TestBed.compileComponents();
-    const fixture = TestBed.createComponent(NicknamePage);
-    const page = fixture.componentInstance;
-
-    page.form.controls.nickname.setValue('Bob');
-    page.form.controls.roomCode.setValue('ABC');
-    page.submit(true);
-
-    expect(create).toHaveBeenCalledWith('Bob');
-    expect(rememberRoomCode).toHaveBeenCalledWith(null);
-    expect(rememberSolo).toHaveBeenCalledWith(true);
     expect(navigate).toHaveBeenCalledWith(['/waiting']);
   });
 

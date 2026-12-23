@@ -102,15 +102,6 @@ public final class Room {
 		return members.isEmpty();
 	}
 
-	/** True when at least one member is still a real socket. */
-	public synchronized boolean hasHumans() {
-		return members.values().stream().anyMatch(member -> !member.bot());
-	}
-
-	public synchronized boolean hasBot() {
-		return members.values().stream().anyMatch(RoomPlayer::bot);
-	}
-
 	public synchronized List<RoomPlayer> members() {
 		return List.copyOf(members.values());
 	}
@@ -137,19 +128,6 @@ public final class Room {
 		return member;
 	}
 
-	/** Adds a bot member. The caller supplies a synthetic session with a stable player id. */
-	public synchronized RoomPlayer addBot(GuestSession botSession) {
-		if (members.size() >= MAX_PLAYERS) {
-			throw new RoomFullException();
-		}
-		if (hasNickname(botSession.nickname())) {
-			throw new NicknameTakenException(botSession.nickname());
-		}
-		RoomPlayer member = new RoomPlayer(botSession, true);
-		members.put(botSession.playerId(), member);
-		return member;
-	}
-
 	public synchronized RoomPlayer remove(UUID playerId) {
 		return members.remove(playerId);
 	}
@@ -169,7 +147,7 @@ public final class Room {
 		List<RoomSnapshot.Member> rows = members.values()
 			.stream()
 			.map(member -> new RoomSnapshot.Member(member.playerId(), member.nickname(), member.slot(),
-					member.connected(), member.bot()))
+					member.connected()))
 			.toList();
 		return new RoomSnapshot(id, phase, rows, timer, hostId(), locked);
 	}
