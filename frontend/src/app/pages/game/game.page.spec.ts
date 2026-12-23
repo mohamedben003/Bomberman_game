@@ -111,6 +111,32 @@ describe('GamePage', () => {
     return socket.send.mock.calls.map(([message]) => message.type);
   }
 
+  it('shows the local spawn and real speed before input, then reports confirmed upgrades', () => {
+    ready();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.game__identity')?.textContent).toContain('Ada');
+    expect(root.querySelector('.game__spawn')?.textContent).toContain('top left');
+    expect(root.querySelector('.hud__stats')?.textContent).toContain('3.5');
+    expect(root.querySelector('.hud__notice strong')).toBeNull();
+
+    const update = snapshot(true, 2);
+    if (update.type !== 'SNAPSHOT') throw new Error('Expected a snapshot');
+    Object.assign(update.data.players[0], { activeBombs: 1 });
+    emit(update);
+    expect(root.querySelector('.hud__notice strong')).toBeNull();
+    expect(root.querySelector('.hud__stats')?.textContent).toContain('0/1');
+    const next = { ...update.data.players[0], speedLevel: 1, speed: 4.1, range: 2, maxBombs: 2 };
+    emit({ type: 'SNAPSHOT', data: { tick: 3, players: [next] } });
+    const notice = root.querySelector('.hud__notice')?.textContent;
+    expect(notice).toContain('Speed +0.6');
+    expect(notice).toContain('Bomb capacity +1');
+    expect(notice).toContain('Blast range +1');
+    emit({ type: 'SNAPSHOT', data: { tick: 4, players: [
+      { ...next, speedLevel: 3, speed: 5.3, range: 6, maxBombs: 5 },
+    ] } });
+    expect(root.querySelector('.hud__stats')?.textContent?.match(/MAX/g)).toHaveLength(3);
+  });
+
   it('accepts COUNTDOWN, MATCH_START, SNAPSHOT and preserves physical key order across repeats', () => {
     ready();
     expect(frames.size).toBe(1);

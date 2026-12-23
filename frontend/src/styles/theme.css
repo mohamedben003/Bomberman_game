@@ -38,8 +38,7 @@ h1, h2, h3 {
   text-shadow: 0 2px 0 rgb(255 255 255 / 14%);
 }
 
-.panel,
-.game__side > app-player-list {
+.panel {
   --fg: #392215;
   --fg-muted: #775039;
   --bg-elevated: #f5d79b;
@@ -261,7 +260,6 @@ h1, h2, h3 {
 .player-list__state { color: #765031; font-weight: 800; }
 .dot { border: 2px solid #653720; box-shadow: inset 0 2px 2px rgb(255 255 255 / 44%), 0 1px 1px #5d321e; }
 
-.game { gap: 16px; padding: 22px clamp(14px, 3vw, 38px) 20px; }
 .game__top {
   width: min(1080px, 100%);
   margin: 0 auto 4px;
@@ -271,24 +269,44 @@ h1, h2, h3 {
   background: linear-gradient(#e9b16a, #b96e37);
   box-shadow: 0 5px 0 #3c251f;
 }
-.game__room { color: #462819; font-size: 0.9rem; font-weight: 900; }
-.game__body { justify-content: center; gap: 28px; }
-.game__side { gap: 14px; max-height: calc(100dvh - 150px); }
-.game__side > app-player-list { display: block; padding: 12px; }
-.game__side > app-player-list .player-list { gap: 4px; }
-.game__side .hud { padding: 17px; }
-.hud__title { margin-top: 0; }
-.hud__stats { gap: 8px; }
-.hud__stat {
-  padding: 5px 8px;
-  border: 1px solid #a96b38;
-  border-radius: 6px;
-  background: rgb(255 237 188 / 55%);
+.game__side .hud { padding: 14px 17px 10px; }
+.hud__title { margin: 0; }
+.hud__title span { color: #72431c; }
+.hud__row { padding: 4px 9px; min-height: 32px; }
+.hud__row .dot { flex-basis: 15px; height: 15px; margin: 0; }
+.hud__row--me { background: #fff3c7; border-color: #61381d; }
+.hud__you {
+  color: #fff6ae;
+  background: #13283b;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: .68rem;
 }
-.hud__stat dt { color: #7d4b2a; font-weight: 900; }
-.hud__stat dd { color: #502b1b; font-weight: 900; }
-.game__hint { color: #e8d3aa; font-size: 0.8rem; }
-.game__hint .btn { margin: 0 0 0 12px; }
+.hud__lives { color: #ac2637; letter-spacing: .09em; font-size: 1rem; font-weight: 900; }
+.hud__stats { gap: 6px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.hud__stat {
+  text-align: center;
+  padding: 7px 2px 3px;
+  border-radius: 8px;
+  background: linear-gradient(#283e54,#14293b);
+  box-shadow: inset 0 2px 3px #0a1628, 0 1px #ffe991;
+  color: #fff3cc;
+}
+.hud__stat dt {
+  color: #fff3cc;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-weight: 900;
+}
+.hud__stat dd { line-height: 1.2; font-size: 1.3rem; font-weight: 900; }
+.hud__stat small { font-size: .75rem; color: #c5dfed; }
+.hud__notice { font-size: .8rem; text-align: center; min-height: 20px; }
+.hud__notice strong { display: block; background: #163a38; color: #98ffe1; border-radius: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .hud__notice strong { animation: gain 300ms ease-out; }
+}
+@keyframes gain { from { transform: translateY(4px) scale(.9); opacity: .4; } }
 .game__spectate { background: #4b281d; color: #ffe2a0; border: 2px solid #d19a5f; }
 
 .chat { padding: 17px; }
@@ -340,8 +358,7 @@ h1, h2, h3 {
 
 @media (max-width: 900px) {
   .game__body { align-items: center; }
-  .game__side { width: min(660px, 100%); max-height: none; }
-  .game__hint .btn { display: flex; margin: 14px auto 0; }
+
 }
 @media (max-width: 600px) {
   .demo-banner { font-size: 0.8rem; }

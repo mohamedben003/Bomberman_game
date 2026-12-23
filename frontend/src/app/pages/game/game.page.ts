@@ -16,10 +16,9 @@ import { ChatComponent } from '../../components/chat/chat.component';
 import { ConnectionBannerComponent } from '../../components/connection-banner/connection-banner.component';
 import { HudComponent } from '../../components/hud/hud.component';
 import { PerfOverlayComponent } from '../../components/perf-overlay/perf-overlay.component';
-import { PlayerListComponent } from '../../components/player-list/player-list.component';
 import { FpsMeterService } from '../../core/fps-meter.service';
 import { GameViewService, type RenderPlayer } from '../../core/game-view.service';
-import type { Direction, RoomPlayer } from '../../core/models/room.models';
+import type { Direction } from '../../core/models/room.models';
 import { RoomStore } from '../../core/room-store';
 import { SessionService } from '../../core/session.service';
 
@@ -52,7 +51,6 @@ const DIRECTION_BY_CODE: Readonly<Record<string, Direction>> = {
   imports: [
     BoardComponent,
     HudComponent,
-    PlayerListComponent,
     ChatComponent,
     ConnectionBannerComponent,
     PerfOverlayComponent,
@@ -75,7 +73,6 @@ export class GamePage implements OnInit, OnDestroy {
   protected readonly stats = this.view.stats;
   protected readonly players = signal<readonly RenderPlayer[]>([]);
   protected readonly chatMessages = this.rooms.chat;
-  protected readonly roomPlayers = this.rooms.players;
   protected readonly status = this.rooms.status;
   protected readonly closeReason = this.rooms.closeReason;
   protected readonly ended = this.rooms.matchEnd;
@@ -97,14 +94,8 @@ export class GamePage implements OnInit, OnDestroy {
     return this.matchReady() && !!me && !me.alive;
   });
 
-  /** The player list during a match, with the slots assigned at MATCH_START. */
-  protected readonly matchPlayers = computed<readonly RoomPlayer[]>(() =>
-    this.stats().map((player) => ({
-      playerId: player.playerId,
-      nickname: player.nickname,
-      slot: player.slot,
-      connected: true,
-    })),
+  protected readonly identity = computed(() =>
+    this.view.match()?.players.find((p) => p.playerId === this.meId()),
   );
 
   /**

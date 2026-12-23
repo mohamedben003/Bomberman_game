@@ -5,23 +5,56 @@
 .game {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-height: 100dvh;
-  padding: var(--space-3);
+  --arena-tile: min(54px, (100vw - 402px) / 15, (100dvh - 154px) / 13);
+  gap: 17px;
+  padding: 16px;
+  margin: auto;
+  width: min(100%, calc(15 * var(--arena-tile) + 396px));
 }
 
 .game__top {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 32px;
+  min-height: 44px;
+  padding: 7px 14px;
+  color: #422616;
+  flex-wrap: wrap;
+}
+
+.game__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.game__identity b {
+  background: #13283b;
+  color: #fff6ae;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: .75rem;
+  letter-spacing: .06em;
+}
+
+.game__identity .dot {
+  flex-basis: 19px;
+  height: 19px;
+  margin: 0;
+}
+
+.game__spawn {
+  font-weight: bold;
+  text-transform: capitalize;
+  font-size: .87rem;
 }
 
 .game__room {
-  margin: 0;
+  margin: 0 0 0 auto;
   font-family: var(--font-mono);
   font-size: 0.8rem;
-  color: var(--fg-muted);
+  color: #442713;
   overflow-wrap: anywhere;
 }
 
@@ -32,7 +65,7 @@
 
 .game__body {
   display: flex;
-  gap: var(--space-3);
+  gap: 24px;
   align-items: flex-start;
   flex: 1;
   min-height: 0;
@@ -61,12 +94,12 @@
 .game__side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 16px;
   width: 100%;
   min-width: 260px;
-  max-width: 340px;
+  max-width: 324px;
   min-height: 0;
-  max-height: calc(100dvh - 80px);
+  height: max(510px, calc(13 * var(--arena-tile) + 16px));
 }
 
 .game__side app-chat {
@@ -80,18 +113,39 @@
 
 .game__hint {
   margin: 0;
-  color: var(--fg-muted);
-  font-size: 0.75rem;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  color: #fff1cb;
+  font-size: .86rem;
   text-align: center;
 }
 
+kbd {
+  padding: 3px 6px;
+  background: #29394c;
+  border: 1px solid #65768d;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  font-weight: bold;
+}
+
 @media (max-width: 900px) {
+  .game {
+    --arena-tile: min(48px, (100vw - 48px) / 15);
+    width: min(100%, 768px);
+  }
+  .game__top { gap: 6px 12px; }
+  .game__room { display: none; }
   .game__body {
     flex-direction: column;
   }
 
   .game__side {
     max-width: none;
+    height: auto;
     max-height: none;
   }
+  .game__side app-chat { flex: none; height: 210px; }
 }

@@ -18,6 +18,7 @@ export interface RenderPlayer {
   x: number;
   y: number;
   direction: Direction;
+  moving: boolean;
   alive: boolean;
   invulnerable: boolean;
 }
@@ -38,6 +39,7 @@ export interface HudPlayer {
   maxBombs: number;
   range: number;
   speedLevel: number;
+  speed: number;
 }
 
 interface BufferedSnapshot {
@@ -192,6 +194,7 @@ export class GameViewService {
         x: canLerp && previous ? previous.x + (player.x - previous.x) * t : player.x,
         y: canLerp && previous ? previous.y + (player.y - previous.y) * t : player.y,
         direction: player.direction,
+        moving: player.moving,
         alive: player.alive,
         invulnerable: player.invulnerable,
       };
@@ -289,6 +292,7 @@ export class GameViewService {
         x: player.x,
         y: player.y,
         direction: player.direction,
+        moving: player.moving,
         alive: player.alive,
         invulnerable: player.invulnerable,
       })),
@@ -307,6 +311,7 @@ export class GameViewService {
       maxBombs: player.maxBombs,
       range: player.range,
       speedLevel: player.speedLevel,
+      speed: player.speed,
     }));
 
     if (!sameStats(this.stats(), next)) {
@@ -337,7 +342,8 @@ function sameStats(current: readonly HudPlayer[], next: readonly HudPlayer[]): b
       a.activeBombs !== b.activeBombs ||
       a.maxBombs !== b.maxBombs ||
       a.range !== b.range ||
-      a.speedLevel !== b.speedLevel
+      a.speedLevel !== b.speedLevel ||
+      a.speed !== b.speed
     ) {
       return false;
     }

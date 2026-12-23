@@ -17,9 +17,12 @@ import type { RenderPlayer } from '../../core/game-view.service';
         [class]="classNames(player)"
         [style.transform]="transform(player)"
         [attr.data-slot]="player.slot"
-        [attr.aria-label]="'player ' + player.slot"
+        [attr.aria-label]="player.playerId === youId() ? 'You' : 'Player ' + (player.slot + 1)"
       >
         <span class="sprite__shadow"></span>
+        @if (player.alive && player.playerId === youId()) {
+          <span class="sprite__marker">YOU</span>
+        }
         <span class="sprite__boots"></span>
         <span class="sprite__body"></span>
         <span class="sprite__face"></span>
@@ -37,6 +40,9 @@ export class PlayersLayerComponent {
     const classes = ['sprite', 'p' + player.slot, 'dir-' + player.direction.toLowerCase()];
     if (this.youId() === player.playerId) {
       classes.push('sprite--me');
+    }
+    if (player.alive && player.moving) {
+      classes.push('sprite--moving');
     }
     if (!player.alive) {
       classes.push('sprite--dead');

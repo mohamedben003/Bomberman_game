@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal, OnDestroy } from '@angular/core';
 
 import type { HudPlayer } from '../../core/game-view.service';
 
@@ -7,37 +7,46 @@ import type { HudPlayer } from '../../core/game-view.service';
   selector: 'app-hud',
   template: `
     <section class="hud panel">
-      <h2 class="hud__title">Players</h2>
+      <h2 class="hud__title">Players <span>{{ stats().length }}</span></h2>
       <ul class="hud__list">
         @for (player of stats(); track player.playerId) {
           <li class="hud__row" [class.hud__row--me]="player.playerId === youId()">
             <span [class]="'dot p' + player.slot"></span>
             <span class="hud__name">{{ player.nickname }}</span>
-            <span class="hud__lives">{{ player.alive ? player.lives + ' lives' : 'out' }}</span>
+            @if (player.playerId === youId()) { <b class="hud__you">YOU</b> }
+            <span class="hud__lives" [attr.aria-label]="player.lives + ' lives'">
+              {{ player.alive ? '♥'.repeat(player.lives) : 'OUT' }}
+            </span>
           </li>
         }
       </ul>
 
       @if (me(); as player) {
-        <h2 class="hud__title">Your stats</h2>
+        <h2 class="hud__title">Power-ups</h2>
         <dl class="hud__stats">
-          <div class="hud__stat">
-            <dt>Lives</dt>
-            <dd>{{ player.lives }}</dd>
+          <div class="hud__stat" title="Bombs available to place / total capacity">
+            <dt><i class="perk t5"></i>Bombs</dt>
+            <dd>{{ player.maxBombs - player.activeBombs }}/{{ player.maxBombs }}</dd>
+            <small>{{ player.maxBombs >= 5 ? 'MAX' : 'ready' }}</small>
           </div>
-          <div class="hud__stat">
-            <dt>Bombs</dt>
-            <dd>{{ player.activeBombs }} / {{ player.maxBombs }}</dd>
-          </div>
-          <div class="hud__stat">
-            <dt>Range</dt>
+          <div class="hud__stat" title="Blast distance in each direction for new bombs">
+            <dt><i class="perk t6"></i>Range</dt>
             <dd>{{ player.range }}</dd>
+            <small>{{ player.range >= 6 ? 'MAX' : player.range === 1 ? 'tile' : 'tiles' }}</small>
           </div>
-          <div class="hud__stat">
-            <dt>Speed</dt>
-            <dd>{{ player.speedLevel }}</dd>
+          <div class="hud__stat" title="Movement speed in tiles per second">
+            <dt><i class="perk t7"></i>Speed</dt>
+            <dd>{{ player.speed }}</dd>
+            <small>{{ player.speedLevel >= 3 ? 'MAX' : 'tiles/s' }}</small>
           </div>
         </dl>
+        <div class="hud__notice" role="status">
+          @if (notice()) {
+            <strong>{{ notice() }}</strong>
+          } @else {
+            Walk over a token to upgrade its stat.
+          }
+        </div>
         @if (!player.alive) {
           <p class="hud__spectating" role="status">You are out - spectating.</p>
         }
@@ -46,7 +55,7 @@ import type { HudPlayer } from '../../core/game-view.service';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class HudComponent {
+export class HudComponent implements OnDestroy {
   readonly stats = input.required<readonly HudPlayer[]>();
   readonly youId = input<string | null>(null);
 
@@ -54,4 +63,37 @@ export class HudComponent {
     const id = this.youId();
     return id ? (this.stats().find((player) => player.playerId === id) ?? null) : null;
   });
+
+  protected readonly notice = signal('');
+  private previous?: HudPlayer;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  constructor() {
+    effect(() => {
+      const current = this.me();
+      const last = this.previous;
+      this.previous = current ?? undefined;
+      if (!last || !current || last.playerId !== current.playerId) {
+        clearTimeout(this.timer);
+        this.notice.set('');
+        return;
+      }
+
+      // Only confirmed upgrades count. Placing or detonating a bomb changes
+      // activeBombs too, but never grants extra capacity.
+      const gains: string[] = [];
+      if (current.maxBombs > last.maxBombs) gains.push('Bomb capacity +' + (current.maxBombs - last.maxBombs));
+      if (current.range > last.range) gains.push('Blast range +' + (current.range - last.range));
+      if (current.speed > last.speed) gains.push('Speed +' + (current.speed - last.speed).toFixed(1) + ' tiles/s');
+      if (gains.length) {
+        clearTimeout(this.timer);
+        this.notice.set(gains.join(' · '));
+        this.timer = setTimeout(() => this.notice.set(''), 2400);
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.timer);
+  }
 }

@@ -12,13 +12,19 @@ import { TILE_COUNT } from '../../core/models/game.constants';
   selector: 'app-tiles-layer',
   template: `
     @for (index of cells; track index) {
-      <div [class]="cellClass(index)"></div>
+      <div [class]="cellClass(index)" [attr.title]="hints[tiles()[index]]"></div>
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TilesLayerComponent {
   readonly tiles = input.required<readonly number[]>();
+
+  protected readonly hints: Record<number, string> = {
+    5: 'Extra bomb · place one more bomb at a time (max 5)',
+    6: 'Blast range · one more tile in each direction (max 6)',
+    7: 'Speed · move 0.6 tiles/s faster (max 5.3)',
+  };
 
   /** Built once: 195 indices in fixed order. */
   protected readonly cells: readonly number[] = Array.from(

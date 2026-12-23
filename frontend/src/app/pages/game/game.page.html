@@ -1,6 +1,13 @@
 <main class="game">
   <header class="game__top">
-    <p class="game__room">Room {{ roomId() || '-' }}</p>
+    @if (identity(); as player) {
+      <strong class="game__identity">
+        <span [class]="'dot p' + player.slot"></span>
+        <b>YOU</b> {{ player.nickname }}
+      </strong>
+      <span class="game__spawn">Start · {{ player.corner.toLowerCase().replace('_', ' ') }}</span>
+    }
+    <p class="game__room" [title]="roomId()">Room {{ roomId().slice(0, 8) }}</p>
     <app-connection-banner [status]="status()" [message]="closeReason()" />
     @if (disconnected()) {
       <button class="btn btn--ghost" type="button" (click)="backToNickname()">
@@ -47,7 +54,6 @@
         </section>
       }
 
-      <app-player-list [players]="matchPlayers()" [meId]="meId()" />
       <app-hud [stats]="stats()" [youId]="meId()" />
       <app-chat
         #chat
@@ -60,6 +66,9 @@
   </div>
 
   <footer class="game__hint">
-    Arrows / WASD move - Space places a bomb - Enter opens chat - Escape leaves chat
+    <span><kbd>↑ ← ↓ →</kbd> / <kbd>WASD</kbd> Move</span>
+    <span><kbd>Space</kbd> Bomb</span>
+    <span><kbd>Enter</kbd> Chat</span>
+    <span><kbd>Esc</kbd> Exit chat</span>
   </footer>
 </main>

@@ -9,6 +9,7 @@ const PLAYER: RenderPlayer = {
   x: 1.5,
   y: 1.5,
   direction: 'DOWN',
+  moving: false,
   alive: true,
   invulnerable: false,
 };
@@ -30,6 +31,22 @@ describe('PlayersLayerComponent', () => {
     expect(sprite.style.transform).toBe('translate(100%, 100%)');
     expect(sprite.className).toContain('p0');
     expect(sprite.className).toContain('dir-down');
+  });
+
+  it('identifies only the local player before any movement', async () => {
+    const element = await create([PLAYER, { ...PLAYER, slot: 1, playerId: 'p1' }], 'p1');
+    expect(element.querySelectorAll('.sprite__marker')).toHaveLength(1);
+    expect(element.querySelector('.p1 .sprite__marker')?.textContent).toBe('YOU');
+    expect(element.querySelector('.sprite--moving')).toBeNull();
+  });
+
+  it('animates movement and removes the marker on elimination', async () => {
+    const element = await create([
+      { ...PLAYER, alive: false },
+      { ...PLAYER, slot: 1, playerId: 'p1', moving: true },
+    ], 'p0');
+    expect(element.querySelector('.sprite__marker')).toBeNull();
+    expect(element.querySelector('.sprite--moving')?.getAttribute('data-slot')).toBe('1');
   });
 
   it('marks the local player and dead/invulnerable states', async () => {
