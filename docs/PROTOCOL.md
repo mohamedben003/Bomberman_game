@@ -16,8 +16,8 @@ small: JSON over native WebSockets, one envelope, explicit room scoping.
 - Base path `/api`.
 - JSON requests and responses, `Content-Type: application/json`.
 - Timestamps are ISO-8601 UTC strings (`2026-11-09T10:15:30Z`).
-- Identifiers and tile arrays are abbreviated in examples; real UUIDs are 36 characters and a real
-  map has exactly 195 integers.
+- Identifiers and tile arrays are abbreviated in examples; real UUIDs are 36 characters, a room
+  code is 6 characters (§5.1) and a real map has exactly 195 integers.
 - Errors use the shape below; HTTP status is meaningful.
 
 ```json
@@ -201,6 +201,8 @@ Angular                                   Spring Boot
    │ ◀──────────────────── MATCH_END ────────── persisted result
    │
    │ GET /api/matches/{matchId}
+   │ ── BACK_TO_ROOM ─────────────────────────▶ reset the finished room to WAITING
+   │ ◀──────────────────── ROOM_STATE ───────── waiting room again
    │ close socket
 ```
 
@@ -211,15 +213,18 @@ All messages use `{ "type": "...", "data": { ... } }`.
 ### 4.1 `JOIN` (once, before anything else)
 
 ```json
-{ "type": "JOIN", "data": { "sessionId": "4f0e7f0e-4d8f-4f5d-9c6e-6f3a9d2b7c11" } }
+{ "type": "JOIN", "data": { "sessionId": "4f0e7f0e-4d8f-4f5d-9c6e-6f3a9d2b7c11", "roomCode": "K7M2QX" } }
 ```
 
 - Valid only as the first message and only once.
+- `roomCode` is optional. Omitted or blank: automatic matchmaking, which skips locked rooms. Present:
+  joins that exact room, even when it is locked. The server trims it and converts it to uppercase.
 - The server resolves the session, checks membership/nickname, matchmakes if needed, and sends
   `ROOM_STATE`.
 - Errors: `INVALID_SESSION` (fatal), `ALREADY_IN_ROOM` (non-fatal if repeated), `NICKNAME_TAKEN`
   (fatal; user must choose another nickname), `ROOM_FULL` (non-fatal; the server may retry once and
-  then ask the client to retry).
+  then ask the client to retry), `ROOM_NOT_FOUND` (fatal; unknown or malformed code), `ROOM_CLOSED`
+  (fatal; the coded room is in `COUNTDOWN`, `PLAYING` or `FINISHED`).
 
 ### 4.2 `CHAT`
 
@@ -265,6 +270,55 @@ All messages use `{ "type": "...", "data": { ... } }`.
 - One-shot request. The engine checks bomb limit, cell, phase and life state; an illegal request changes
   nothing.
 
+### 4.6 `LOCK_ROOM`
+
+```json
+{ "type": "LOCK_ROOM", "data": { "locked": true } }
+```
+
+- Host only (`NOT_HOST` otherwise). Allowed in `WAITING` and `COUNTDOWN`; `NOT_PLAYING` otherwise.
+- A locked room is skipped by automatic matchmaking. Players who enter its code can still join it.
+  The host can lock or unlock the room at any time before the match starts.
+
+### 4.7 `PAUSE_TIMER` / `RESUME_TIMER`
+
+```json
+{ "type": "PAUSE_TIMER", "data": {} }
+```
+
+```json
+{ "type": "RESUME_TIMER", "data": {} }
+```
+
+- Host only. Allowed in `WAITING` and `COUNTDOWN`; `NOT_PLAYING` otherwise.
+- `PAUSE_TIMER` freezes the remaining waiting or countdown time. The timer does not expire while
+  paused. `RESUME_TIMER` continues with the same remaining time. Both actions broadcast `ROOM_STATE`.
+- An invalid state (no timer, or already paused/resumed) returns `INVALID_MESSAGE`.
+
+### 4.8 `START_NOW`
+
+```json
+{ "type": "START_NOW", "data": {} }
+```
+
+- Host only. Allowed in `WAITING` and `COUNTDOWN`, with at least two players (`NOT_ENOUGH_PLAYERS`
+  otherwise).
+- Starts the match immediately, like an expired countdown: `MATCH_START` and tick 0 follow.
+
+### 4.9 `BACK_TO_ROOM`
+
+```json
+{ "type": "BACK_TO_ROOM", "data": {} }
+```
+
+- Any member of the room. In a `FINISHED` room it resets the room to `WAITING`: the previous match
+  is dropped, slots are cleared and a fresh 20 s `WAITING` timer starts. The existing members and the
+  host stay in the room; a locked room stays locked. `ROOM_STATE` is broadcast to every member.
+- `BACK_TO_ROOM` is safe to repeat. When another member already returned (room in `WAITING`,
+  `COUNTDOWN` or `PLAYING`) or the same client sends it twice, the room is not reset again: the
+  running timer or match continues and the member only receives `ROOM_STATE` again.
+- A non-member receives `INVALID_MESSAGE`; a closed room receives `NOT_PLAYING`.
+
 ## 5. Server → client messages
 
 Tile arrays in the examples below are abbreviated; a real `tiles` array always contains exactly
@@ -279,7 +333,7 @@ runs. It is **not** sent every game tick.
 {
   "type": "ROOM_STATE",
   "data": {
-    "roomId": "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "roomId": "K7M2QX",
     "phase": "WAITING",
     "you": { "playerId": "c2a9…", "nickname": "Ada", "slot": null },
     "players": [
@@ -287,20 +341,29 @@ runs. It is **not** sent every game tick.
     ],
     "count": 1,
     "maxPlayers": 4,
+    "hostPlayerId": "c2a9…",
+    "locked": false,
     "timer": {
       "kind": "WAITING",
       "secondsLeft": 17,
-      "endsAtEpochMs": 1762683390000
+      "endsAtEpochMs": 1762683390000,
+      "paused": false
     }
   }
 }
 ```
 
+- `roomId` is a six-character room code: uppercase letters without `I`, `L`, `O` and digits `2`-`9`.
+  It is unique among active rooms. Players join a specific room by sending `roomCode` in `JOIN`.
 - `phase`: `WAITING`, `COUNTDOWN`, `PLAYING`, `FINISHED`.
+- `hostPlayerId` is the first member still in the room (the host). When the host leaves, the next
+  member in join order becomes the host.
+- `locked`: when `true`, automatic matchmaking skips the room; only its code lets new players in.
 - `you.slot` and each `players[].slot` are `null` until `MATCH_START`; then they are `0..n-1`.
 - `timer` is `null` when no timer runs. `kind`: `WAITING` (20 s) or `COUNTDOWN` (10 s).
   `secondsLeft = ceil(remainingMs / 1000)`; `endsAtEpochMs` lets clients render a smooth local
-  countdown without deciding the phase change.
+  countdown without deciding the phase change. `paused: true` means the host paused the timer;
+  `secondsLeft` keeps the remaining time and the timer does not expire.
 - `players` is ordered by join order; during `PLAYING` it is not re-sent per tick (snapshots carry
   lives/alive).
 
@@ -429,8 +492,9 @@ Sent once when the match ends.
 - The server sends `MATCH_END` only after the match and all participations are committed to PostgreSQL.
   The client navigates to `/results/{matchId}` and fetches `GET /api/matches/{matchId}` so the results
   page uses persisted data, not only the live message.
-- After `MATCH_END`, the room is `FINISHED`. Gameplay actions are rejected. The client closes the
-  socket; the server releases the room after the last client leaves or a short grace period.
+- After `MATCH_END`, the room is `FINISHED`. Gameplay actions are rejected. The socket stays open so
+  any member can send `BACK_TO_ROOM` and return to the same room's waiting screen. The server
+  releases the room after the last client leaves.
 
 ### 5.7 `ERROR`
 
@@ -451,6 +515,10 @@ Sent once when the match ends.
 | `ALREADY_IN_ROOM` | no | duplicate `JOIN`; ignore |
 | `NICKNAME_TAKEN` | yes | duplicate in target room; return to nickname with message |
 | `ROOM_FULL` | no | race; retry `JOIN` or return to nickname |
+| `ROOM_NOT_FOUND` | yes | `JOIN` with an unknown or malformed room code; return to nickname |
+| `ROOM_CLOSED` | yes | coded room is in `COUNTDOWN`, `PLAYING` or `FINISHED`; return to nickname |
+| `NOT_HOST` | no | non-host tried a host action; ignore |
+| `NOT_ENOUGH_PLAYERS` | no | `START_NOW` with fewer than two players; ignore |
 | `INVALID_MESSAGE` | no | malformed/oversized field; ignore and count toward close |
 | `UNKNOWN_TYPE` | no | unsupported type; ignore |
 | `RATE_LIMITED` | no | too many messages; drop the message |
@@ -476,6 +544,14 @@ These are the rules the server implements and the UI displays.
 | `WAITING` expires with 1 player | keep waiting; next join that makes 2 starts 10 s `COUNTDOWN` |
 | Join during `WAITING` (count < 4) | allowed; does not reset the 20 s timer |
 | Join during `COUNTDOWN`/`PLAYING` | admission closed; goes to another waiting room or a new room |
+| Join with a `roomCode` | targets that room even when locked; rejected with `ROOM_NOT_FOUND`/`ROOM_CLOSED`/`ROOM_FULL`/`NICKNAME_TAKEN` |
+| Automatic matchmaking | skips locked rooms; several rooms can wait at the same time |
+| Host locks or unlocks the room | automatic matchmaking skips or includes the room; code joins always work in `WAITING` |
+| Host pauses the timer | remaining time freezes; the timer does not expire while paused |
+| Host resumes the timer | continues with the remaining time |
+| Host starts now | starts the match immediately with the players present (2–4) |
+| Match ends | room stays `FINISHED`; any member can send `BACK_TO_ROOM` for a fresh 20 s `WAITING` timer |
+| `BACK_TO_ROOM` sent again | room already left `FINISHED`: keep the current timer or match, resend `ROOM_STATE` |
 | Countdown drops below 2 players | cancel, reopen admission, return to `WAITING`; fresh 10 s when 2 again |
 | Countdown drops from 4 to 3 | countdown continues |
 | Waiting room becomes empty | close the room and cancel timers |

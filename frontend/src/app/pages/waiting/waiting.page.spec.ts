@@ -35,7 +35,9 @@ const ROOM: RoomState = {
   ],
   count: 2,
   maxPlayers: 4,
-  timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123 },
+  hostPlayerId: 'p0',
+  locked: false,
+  timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123, paused: false },
 };
 
 describe('WaitingPage', () => {
@@ -49,7 +51,9 @@ describe('WaitingPage', () => {
         { provide: GameSocketService, useValue: socket },
         {
           provide: SessionService,
-          useValue: { sessionId: signal('session-1'), clear: vi.fn() },
+          useValue: {
+            sessionId: signal('session-1'), roomCode: signal(null), clear: vi.fn(),
+          },
         },
         provideRouter([]),
       ],
@@ -104,6 +108,7 @@ describe('WaitingPage routing', () => {
         { provide: GameSocketService, useValue: socket },
         { provide: SessionService, useValue: {
           sessionId, active: () => sessionId() !== null, clear: clearSession,
+          roomCode: signal(null),
         } },
         provideRouter([
           { path: 'waiting', component: WaitingPage },

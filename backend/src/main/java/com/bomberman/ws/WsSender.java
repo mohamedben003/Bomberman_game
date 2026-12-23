@@ -8,7 +8,6 @@ import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Serializes each outgoing frame once and sends it through the decorated sessions.
@@ -34,7 +33,7 @@ public class WsSender {
 		}
 	}
 
-	public void broadcast(UUID roomId, WsMessage message) {
+	public void broadcast(String roomId, WsMessage message) {
 		String json = serialize(message);
 		if (json == null) {
 			return;

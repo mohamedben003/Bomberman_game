@@ -20,6 +20,7 @@ describe('NicknamePage', () => {
   const navigate = vi.fn(() => Promise.resolve(true));
   const leave = vi.fn();
   const reset = vi.fn();
+  const rememberRoomCode = vi.fn();
 
   function configure(reason: string | null = null): void {
     TestBed.configureTestingModule({
@@ -27,7 +28,12 @@ describe('NicknamePage', () => {
       providers: [
         {
           provide: SessionService,
-          useValue: { lastNickname: () => 'Ada', create } as unknown as SessionService,
+          useValue: {
+            lastNickname: () => 'Ada',
+            roomCode: () => null,
+            create,
+            rememberRoomCode,
+          } as unknown as SessionService,
         },
         { provide: RoomStore, useValue: { leave } as unknown as RoomStore },
         { provide: GameViewService, useValue: { reset } as unknown as GameViewService },
@@ -45,6 +51,7 @@ describe('NicknamePage', () => {
     navigate.mockClear();
     leave.mockClear();
     reset.mockClear();
+    rememberRoomCode.mockClear();
   });
 
   it('pre-fills the last nickname so play again is one click', async () => {
@@ -94,6 +101,26 @@ describe('NicknamePage', () => {
     expect(create).toHaveBeenCalledWith('  Bob  ');
     expect(leave).toHaveBeenCalledTimes(1);
     expect(reset).toHaveBeenCalledTimes(1);
+    expect(rememberRoomCode).toHaveBeenCalledWith(null);
     expect(navigate).toHaveBeenCalledWith(['/waiting']);
+  });
+
+  it('accepts an optional upper-cased room code and rejects a bad one', async () => {
+    configure();
+    await TestBed.compileComponents();
+    const fixture = TestBed.createComponent(NicknamePage);
+    const page = fixture.componentInstance;
+
+    page.form.controls.nickname.setValue('Bob');
+    page.form.controls.roomCode.setValue('k7m2qx');
+    page.submit();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(rememberRoomCode).toHaveBeenCalledWith('K7M2QX');
+
+    create.mockClear();
+    rememberRoomCode.mockClear();
+    page.form.controls.roomCode.setValue('ABC');
+    page.submit();
+    expect(create).not.toHaveBeenCalled();
   });
 });

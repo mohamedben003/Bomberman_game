@@ -1,5 +1,7 @@
 package com.bomberman.room;
 
+import com.bomberman.room.dto.MatchStartPayload;
+import com.bomberman.room.event.MatchStartEvent;
 import com.bomberman.room.event.RoomStateEvent;
 import com.bomberman.session.GuestSession;
 import org.junit.jupiter.api.Test;
@@ -22,7 +24,8 @@ class RoomServiceTest {
 
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-01T18:00:00Z"));
 	private final RecordingPublisher events = new RecordingPublisher();
-	private final RoomService rooms = new RoomService(new RoomManager(), clock, events);
+	private final RoomManager manager = new RoomManager();
+	private final RoomService rooms = new RoomService(manager, clock, events);
 
 	@Test
 	void theFirstPlayerStartsTheTwentySecondWaitingTimer() {
@@ -183,6 +186,36 @@ class RoomServiceTest {
 		rooms.leave(room.id(), bob.playerId());
 
 		assertThat(events.events).anyMatch(RoomStateEvent.class::isInstance);
+	}
+
+	@Test
+	void aSecondBackToRoomKeepsTheWaitingRoomAndItsTimer() {
+		GuestSession ada = guest("Ada");
+		GuestSession bob = guest("Bob");
+		RoomSnapshot room = rooms.join(ada);
+		rooms.join(bob);
+		manager.get(room.id()).orElseThrow().phase(RoomPhase.FINISHED);
+		assertThat(rooms.backToRoom(room.id(), ada.playerId())).isEqualTo(ActionStatus.OK);
+		clock.advance(Duration.ofSeconds(5));
+		events.clear();
+
+		assertThat(rooms.backToRoom(room.id(), bob.playerId())).isEqualTo(ActionStatus.OK);
+
+		RoomSnapshot after = rooms.snapshot(room.id()).orElseThrow();
+		assertThat(after.phase()).isEqualTo(RoomPhase.WAITING);
+		assertThat(after.timer().kind()).isEqualTo(TimerKind.WAITING);
+		assertThat(after.timer().secondsLeft(clock.instant())).isEqualTo(15);
+		assertThat(events.events).anyMatch(RoomStateEvent.class::isInstance);
+		assertThat(events.events).noneMatch(MatchStartEvent.class::isInstance);
+	}
+
+	@Test
+	void aNonMemberCannotSendBackToRoom() {
+		RoomSnapshot room = rooms.join(guest("Ada"));
+		manager.get(room.id()).orElseThrow().phase(RoomPhase.FINISHED);
+
+		assertThat(rooms.backToRoom(room.id(), UUID.randomUUID())).isEqualTo(ActionStatus.INVALID);
+		assertThat(rooms.snapshot(room.id()).orElseThrow().phase()).isEqualTo(RoomPhase.FINISHED);
 	}
 
 	private static GuestSession guest(String nickname) {

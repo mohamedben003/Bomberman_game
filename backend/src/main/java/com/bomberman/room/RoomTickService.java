@@ -7,7 +7,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * One scheduler for every playing room. A nano-time accumulator runs fixed 33 ms steps and caps
@@ -40,13 +39,13 @@ public class RoomTickService {
 		accumulator -= (long) steps * STEP_NANOS;
 		steps = Math.min(steps, GameConstants.MAX_CATCHUP_TICKS);
 
-		List<UUID> playing = rooms.playingRoomIds();
+		List<String> playing = rooms.playingRoomIds();
 		if (playing.isEmpty()) {
 			return;
 		}
 		try {
 			for (int step = 0; step < steps; step++) {
-				for (UUID roomId : playing) {
+				for (String roomId : playing) {
 					rooms.tickMatch(roomId);
 				}
 			}

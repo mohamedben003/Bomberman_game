@@ -16,6 +16,7 @@ export class SessionService {
   private readonly http = inject(HttpClient);
   private readonly state = signal<GuestSession | null>(null);
   private readonly lastNicknameState = signal<string | null>(null);
+  private readonly roomCodeState = signal<string | null>(null);
 
   readonly session = this.state.asReadonly();
   readonly sessionId = computed(() => this.state()?.sessionId ?? null);
@@ -23,6 +24,8 @@ export class SessionService {
   readonly active = computed(() => this.state() !== null);
   /** Last nickname used in this tab, kept across `clear()` for the play-again form. */
   readonly lastNickname = this.lastNicknameState.asReadonly();
+  /** Optional code typed on the nickname form; sent in `JOIN` to target one room. */
+  readonly roomCode = this.roomCodeState.asReadonly();
 
   create(nickname: string): Observable<GuestSession> {
     const body = { nickname: nickname.trim() };
@@ -36,14 +39,22 @@ export class SessionService {
       );
   }
 
+  /** Remembers the optional room code for the next `JOIN`. */
+  rememberRoomCode(code: string | null): void {
+    const normalized = code?.trim().toUpperCase() ?? '';
+    this.roomCodeState.set(normalized.length > 0 ? normalized : null);
+  }
+
   /** Ends the session but remembers the nickname for the next one. */
   clear(): void {
     this.state.set(null);
+    this.roomCodeState.set(null);
   }
 
-  /** Forgets both the session and the remembered nickname. */
+  /** Forgets the session and the remembered nickname. */
   reset(): void {
     this.state.set(null);
     this.lastNicknameState.set(null);
+    this.roomCodeState.set(null);
   }
 }

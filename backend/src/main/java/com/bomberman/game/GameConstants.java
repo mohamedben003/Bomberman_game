@@ -37,7 +37,7 @@ public final class GameConstants {
 	public static final int SAFE_ZONE_ARM = 3;
 
 	public static final double PLAYER_HITBOX_HALF = 0.35;
-	public static final double CORNER_ASSIST = 0.30;
+	public static final double CORNER_ASSIST = 0.40;
 	public static final double MOVEMENT_SUBSTEP = 0.25;
 
 	public static final int MIN_BLOCKS = 9;

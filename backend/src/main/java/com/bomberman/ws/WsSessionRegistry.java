@@ -52,7 +52,7 @@ public class WsSessionRegistry {
 	 * @return {@code false} when the socket is already bound or the session belongs to
 	 * another socket
 	 */
-	public boolean bind(String webSocketId, GuestSession guest, UUID roomId) {
+	public boolean bind(String webSocketId, GuestSession guest, String roomId) {
 		ClientConnection connection = connections.get(webSocketId);
 		if (connection == null) {
 			return false;
@@ -84,14 +84,14 @@ public class WsSessionRegistry {
 		return new ArrayList<>(connections.values());
 	}
 
-	public List<ClientConnection> connectionsInRoom(UUID roomId) {
+	public List<ClientConnection> connectionsInRoom(String roomId) {
 		return connections.values()
 			.stream()
 			.filter(connection -> roomId.equals(connection.roomId()))
 			.toList();
 	}
 
-	public List<WebSocketSession> sessionsInRoom(UUID roomId) {
+	public List<WebSocketSession> sessionsInRoom(String roomId) {
 		return connectionsInRoom(roomId).stream()
 			.map(ClientConnection::session)
 			.filter(WebSocketSession::isOpen)
@@ -103,7 +103,7 @@ public class WsSessionRegistry {
 		private final WebSocketSession session;
 		private final Deque<Long> recentMessages = new ArrayDeque<>();
 		private volatile GuestSession guest;
-		private volatile UUID roomId;
+		private volatile String roomId;
 		private volatile long lastPongAt = System.currentTimeMillis();
 		private int badMessages;
 		private ScheduledFuture<?> joinTimeout;
@@ -120,11 +120,11 @@ public class WsSessionRegistry {
 			return guest;
 		}
 
-		public UUID roomId() {
+		public String roomId() {
 			return roomId;
 		}
 
-		private void bind(GuestSession guest, UUID roomId) {
+		private void bind(GuestSession guest, String roomId) {
 			this.guest = guest;
 			this.roomId = roomId;
 		}

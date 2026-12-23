@@ -49,7 +49,7 @@ public class RoomService {
 	private final RoomManager manager;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
-	private final Map<UUID, Long> lastStateBroadcast = new ConcurrentHashMap<>();
+	private final Map<String, Long> lastStateBroadcast = new ConcurrentHashMap<>();
 
 	public RoomService(RoomManager manager, Clock clock, ApplicationEventPublisher events) {
 		this.manager = manager;
@@ -57,18 +57,44 @@ public class RoomService {
 		this.events = events;
 	}
 
+	/** Automatic matchmaking: joins an open public room or creates a new one. */
 	public RoomSnapshot join(GuestSession guest) {
+		return join(guest, null);
+	}
+
+	/**
+	 * Joins a room. A blank {@code requestedRoomCode} uses automatic matchmaking and skips locked
+	 * rooms. A code targets that exact room, even when it is locked.
+	 */
+	public RoomSnapshot join(GuestSession guest, String requestedRoomCode) {
+		String code = RoomCode.normalize(requestedRoomCode);
+		if (code != null && !RoomCode.isValid(code)) {
+			throw new RoomNotFoundException();
+		}
 		RoomSnapshot snapshot;
 		synchronized (this) {
 			Instant now = clock.instant();
-			Room room = manager.rooms()
-				.stream()
-				.filter(candidate -> candidate.phase() == RoomPhase.WAITING && !candidate.isFull())
-				.findFirst()
-				.orElse(null);
-			if (room == null) {
-				room = new Room(UUID.randomUUID(), now);
-				manager.add(room);
+			Room room;
+			if (code != null) {
+				room = manager.get(code).orElseThrow(RoomNotFoundException::new);
+				if (room.phase() != RoomPhase.WAITING) {
+					throw new RoomClosedException();
+				}
+				if (room.isFull()) {
+					throw new RoomFullException();
+				}
+			}
+			else {
+				room = manager.rooms()
+					.stream()
+					.filter(candidate -> candidate.phase() == RoomPhase.WAITING && !candidate.isFull()
+							&& !candidate.locked())
+					.findFirst()
+					.orElse(null);
+				if (room == null) {
+					room = new Room(uniqueCode(), now);
+					manager.add(room);
+				}
 			}
 			if (room.hasNickname(guest.nickname())) {
 				throw new NicknameTakenException(guest.nickname());
@@ -78,7 +104,7 @@ public class RoomService {
 				startCountdown(room, now);
 			}
 			else if (room.size() == 1 && room.timer() == null) {
-				room.timer(new LobbyTimer(TimerKind.WAITING, now.plusMillis(WAITING_MS)));
+				room.timer(LobbyTimer.running(TimerKind.WAITING, now.plusMillis(WAITING_MS)));
 			}
 			else if (room.size() >= Room.MIN_PLAYERS
 					&& (room.timer() == null || room.timer().expired(now))) {
@@ -94,7 +120,7 @@ public class RoomService {
 	 * Removes a player. During the countdown a departure below two players cancels it; during a
 	 * match the player forfeits their lives and the winner check runs for everyone else.
 	 */
-	public Optional<RoomSnapshot> leave(UUID roomId, UUID playerId) {
+	public Optional<RoomSnapshot> leave(String roomId, UUID playerId) {
 		RoomSnapshot snapshot;
 		String chat;
 		SnapshotPayload playingSnapshot = null;
@@ -161,16 +187,143 @@ public class RoomService {
 	 * Announces a freshly bound joiner. Called by the socket layer after it has attached the
 	 * connection to the room, so the joiner receives the first ROOM_STATE as well.
 	 */
-	public void announceJoin(UUID roomId, String nickname) {
+	public void announceJoin(String roomId, String nickname) {
 		publishState(roomId);
 		publishChat(roomId, nickname + " joined the room.");
+	}
+
+	/** Host toggles whether automatic matchmaking may add strangers to the room. */
+	public ActionStatus setLocked(String roomId, UUID playerId, boolean locked) {
+		synchronized (this) {
+			Room room = manager.get(roomId).orElse(null);
+			if (room == null) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			ActionStatus check = checkHost(room, playerId);
+			if (check != ActionStatus.OK) {
+				return check;
+			}
+			if (!lobbyPhase(room)) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			room.locked(locked);
+			lastStateBroadcast.put(room.id(), clock.instant().toEpochMilli());
+		}
+		publishState(roomId);
+		return ActionStatus.OK;
+	}
+
+	/** Host freezes the waiting or countdown timer. */
+	public ActionStatus pauseTimer(String roomId, UUID playerId) {
+		synchronized (this) {
+			Room room = manager.get(roomId).orElse(null);
+			if (room == null) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			ActionStatus check = checkHost(room, playerId);
+			if (check != ActionStatus.OK) {
+				return check;
+			}
+			if (!lobbyPhase(room)) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			LobbyTimer timer = room.timer();
+			if (timer == null || timer.paused()) {
+				return ActionStatus.INVALID;
+			}
+			Instant now = clock.instant();
+			room.timer(timer.pause(now));
+			lastStateBroadcast.put(room.id(), now.toEpochMilli());
+		}
+		publishState(roomId);
+		return ActionStatus.OK;
+	}
+
+	/** Host resumes a paused timer with the time that was left. */
+	public ActionStatus resumeTimer(String roomId, UUID playerId) {
+		synchronized (this) {
+			Room room = manager.get(roomId).orElse(null);
+			if (room == null) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			ActionStatus check = checkHost(room, playerId);
+			if (check != ActionStatus.OK) {
+				return check;
+			}
+			if (!lobbyPhase(room)) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			LobbyTimer timer = room.timer();
+			if (timer == null || !timer.paused()) {
+				return ActionStatus.INVALID;
+			}
+			Instant now = clock.instant();
+			room.timer(timer.resume(now));
+			lastStateBroadcast.put(room.id(), now.toEpochMilli());
+		}
+		publishState(roomId);
+		return ActionStatus.OK;
+	}
+
+	/** Host starts the match right away, with two players or more. */
+	public ActionStatus startNow(String roomId, UUID playerId) {
+		synchronized (this) {
+			Room room = manager.get(roomId).orElse(null);
+			if (room == null) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			ActionStatus check = checkHost(room, playerId);
+			if (check != ActionStatus.OK) {
+				return check;
+			}
+			if (!lobbyPhase(room)) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			if (room.size() < Room.MIN_PLAYERS) {
+				return ActionStatus.NOT_ENOUGH_PLAYERS;
+			}
+			Instant now = clock.instant();
+			startMatch(room);
+			lastStateBroadcast.put(room.id(), now.toEpochMilli());
+		}
+		publishState(roomId);
+		announceMatchStart(roomId);
+		return ActionStatus.OK;
+	}
+
+	/**
+	 * Any member returns a finished room to the waiting phase for another match. A member who
+	 * sends it after another member already returned (or after the next match started) only gets
+	 * the current state again: the room is reset once, never twice, so a double click or a second
+	 * player cannot fail.
+	 */
+	public ActionStatus backToRoom(String roomId, UUID playerId) {
+		synchronized (this) {
+			Room room = manager.get(roomId).orElse(null);
+			if (room == null) {
+				return ActionStatus.NOT_PLAYING;
+			}
+			if (room.member(playerId).isEmpty()) {
+				return ActionStatus.INVALID;
+			}
+			if (room.phase() == RoomPhase.FINISHED) {
+				Instant now = clock.instant();
+				room.match(null);
+				room.phase(RoomPhase.WAITING);
+				room.clearSlots();
+				room.timer(LobbyTimer.running(TimerKind.WAITING, now.plusMillis(WAITING_MS)));
+				lastStateBroadcast.put(room.id(), now.toEpochMilli());
+			}
+		}
+		publishState(roomId);
+		return ActionStatus.OK;
 	}
 
 	/** Advances lobby timers and re-broadcasts running timers once per second. */
 	public void lobbyTick() {
 		Instant now = clock.instant();
-		Set<UUID> changed = new LinkedHashSet<>();
-		Set<UUID> startedMatches = new LinkedHashSet<>();
+		Set<String> changed = new LinkedHashSet<>();
+		Set<String> startedMatches = new LinkedHashSet<>();
 		synchronized (this) {
 			for (Room room : manager.rooms()) {
 				if (room.phase() == RoomPhase.WAITING && room.timer() != null
@@ -194,7 +347,7 @@ public class RoomService {
 						changed.add(room.id());
 					}
 				}
-				if (room.timer() != null) {
+				if (room.timer() != null && !room.timer().paused()) {
 					long last = lastStateBroadcast.getOrDefault(room.id(), 0L);
 					if (now.toEpochMilli() - last >= ROOM_STATE_INTERVAL_MS) {
 						lastStateBroadcast.put(room.id(), now.toEpochMilli());
@@ -204,19 +357,13 @@ public class RoomService {
 			}
 		}
 		changed.forEach(this::publishState);
-		for (UUID roomId : startedMatches) {
-			events.publishEvent(new MatchStartEvent(roomId));
-			snapshot(roomId).ifPresent(room -> {
-				Room live = manager.get(roomId).orElse(null);
-				if (live != null && live.match() != null) {
-					events.publishEvent(new SnapshotEvent(roomId, snapshotOf(live.match())));
-				}
-			});
+		for (String roomId : startedMatches) {
+			announceMatchStart(roomId);
 		}
 	}
 
 	/** One fixed authoritative step for a playing room. */
-	public void tickMatch(UUID roomId) {
+	public void tickMatch(String roomId) {
 		Room room = manager.get(roomId).orElse(null);
 		if (room == null) {
 			return;
@@ -231,7 +378,7 @@ public class RoomService {
 				return;
 			}
 			MatchSession match = room.match();
-			if (match == null || match.finished()) {
+			if (match == null || match.finished() || !match.started()) {
 				return;
 			}
 			boolean tilesChanged = match.applyPending();
@@ -266,7 +413,7 @@ public class RoomService {
 	}
 
 	/** Routes one intention; the slot always comes from the socket's session. */
-	public ActionStatus act(UUID roomId, UUID playerId, MatchAction.Kind kind, Direction direction) {
+	public ActionStatus act(String roomId, UUID playerId, MatchAction.Kind kind, Direction direction) {
 		Room room = manager.get(roomId).orElse(null);
 		if (room == null) {
 			return ActionStatus.NOT_PLAYING;
@@ -302,7 +449,7 @@ public class RoomService {
 		return ActionStatus.OK;
 	}
 
-	public Optional<MatchStartPayload> matchStart(UUID roomId, UUID playerId) {
+	public Optional<MatchStartPayload> matchStart(String roomId, UUID playerId) {
 		Room room = manager.get(roomId).orElse(null);
 		if (room == null) {
 			return Optional.empty();
@@ -327,7 +474,7 @@ public class RoomService {
 				players, match.engine().tiles(), match.startedAt().toString()));
 	}
 
-	public List<UUID> playingRoomIds() {
+	public List<String> playingRoomIds() {
 		return manager.rooms()
 			.stream()
 			.filter(room -> room.phase() == RoomPhase.PLAYING)
@@ -335,7 +482,7 @@ public class RoomService {
 			.toList();
 	}
 
-	public Optional<RoomSnapshot> snapshot(UUID roomId) {
+	public Optional<RoomSnapshot> snapshot(String roomId) {
 		return manager.get(roomId).map(Room::snapshot);
 	}
 
@@ -363,6 +510,23 @@ public class RoomService {
 		room.match(match);
 		room.phase(RoomPhase.PLAYING);
 		room.timer(null);
+	}
+
+	/**
+	 * Sends MATCH_START and the tick 0 snapshot. The match session starts ticking only after both
+	 * frames are published, so a parallel scheduler thread cannot slip a tick 1 snapshot in front.
+	 */
+	private void announceMatchStart(String roomId) {
+		events.publishEvent(new MatchStartEvent(roomId));
+		Room room = manager.get(roomId).orElse(null);
+		if (room == null) {
+			return;
+		}
+		MatchSession match = room.match();
+		if (match != null && room.phase() == RoomPhase.PLAYING) {
+			events.publishEvent(new SnapshotEvent(roomId, snapshotOf(match)));
+			match.start();
+		}
 	}
 
 	private SnapshotPayload snapshotOf(MatchSession match) {
@@ -397,9 +561,18 @@ public class RoomService {
 				match.startedAt().toString(), endedAt.toString(), duration);
 	}
 
+	/** Picks a six-character code that no active room uses yet. Caller holds the service lock. */
+	private String uniqueCode() {
+		String code = RoomCode.generate();
+		while (manager.get(code).isPresent()) {
+			code = RoomCode.generate();
+		}
+		return code;
+	}
+
 	private void startCountdown(Room room, Instant now) {
 		room.phase(RoomPhase.COUNTDOWN);
-		room.timer(new LobbyTimer(TimerKind.COUNTDOWN, now.plusMillis(COUNTDOWN_MS)));
+		room.timer(LobbyTimer.running(TimerKind.COUNTDOWN, now.plusMillis(COUNTDOWN_MS)));
 		lastStateBroadcast.put(room.id(), now.toEpochMilli());
 	}
 
@@ -409,11 +582,26 @@ public class RoomService {
 		room.clearSlots();
 	}
 
-	private void publishState(UUID roomId) {
+	private static boolean lobbyPhase(Room room) {
+		RoomPhase phase = room.phase();
+		return phase == RoomPhase.WAITING || phase == RoomPhase.COUNTDOWN;
+	}
+
+	private static ActionStatus checkHost(Room room, UUID playerId) {
+		if (room.member(playerId).isEmpty()) {
+			return ActionStatus.INVALID;
+		}
+		if (!room.isHost(playerId)) {
+			return ActionStatus.NOT_HOST;
+		}
+		return ActionStatus.OK;
+	}
+
+	private void publishState(String roomId) {
 		events.publishEvent(new RoomStateEvent(roomId));
 	}
 
-	private void publishChat(UUID roomId, String text) {
+	private void publishChat(String roomId, String text) {
 		events.publishEvent(new SystemChatEvent(roomId, text));
 	}
 

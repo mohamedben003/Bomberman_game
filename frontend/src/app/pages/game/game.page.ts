@@ -140,7 +140,7 @@ export class GamePage implements OnInit, OnDestroy {
   };
 
   constructor() {
-    // MATCH_END: stop everything, park the socket and show persisted results.
+    // MATCH_END: keep the socket open so players can return to the same room.
     effect(() => {
       const end = this.rooms.matchEnd();
       if (!end || this.navigating) {
@@ -149,7 +149,6 @@ export class GamePage implements OnInit, OnDestroy {
       this.navigating = true;
       this.stopLoop();
       this.clearHeld(true);
-      this.rooms.parkSocket();
       void this.router.navigate(['/results', end.matchId]);
     });
 

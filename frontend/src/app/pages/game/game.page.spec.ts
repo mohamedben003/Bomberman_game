@@ -22,7 +22,7 @@ const room: Extract<ServerMessage, { type: 'ROOM_STATE' }> = {
     roomId: 'room-1', phase: 'COUNTDOWN',
     you: { playerId: 'p0', nickname: 'Ada', slot: null },
     players: [{ playerId: 'p0', nickname: 'Ada', slot: null, connected: true }],
-    count: 1, maxPlayers: 4, timer: null,
+    count: 1, maxPlayers: 4, hostPlayerId: 'p0', locked: false, timer: null,
   },
 };
 
@@ -240,7 +240,7 @@ describe('GamePage', () => {
     expect(cancelAnimationFrame).toHaveBeenCalled();
   });
 
-  it('parks the socket and navigates to results on MATCH_END', () => {
+  it('keeps the socket open and navigates to results on MATCH_END', () => {
     ready();
     key('keydown', 'KeyW');
     emit({
@@ -250,7 +250,7 @@ describe('GamePage', () => {
       },
     });
     expect(frames.size).toBe(0);
-    expect(socket.close).toHaveBeenCalledWith('match finished');
+    expect(socket.close).not.toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/results', 'match-1']);
     hidden = true;
     document.dispatchEvent(new Event('visibilitychange'));
@@ -258,6 +258,6 @@ describe('GamePage', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(frames.size).toBe(0);
     fixture.destroy();
-    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(socket.close).not.toHaveBeenCalled();
   });
 });

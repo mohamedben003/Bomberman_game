@@ -45,16 +45,20 @@ export class RoomStore {
   }
 
   /** Connects the tab's single socket; `JOIN` is sent by the socket service. */
-  join(sessionId: string): void {
-    this.socket.connect(sessionId);
+  join(sessionId: string, roomCode: string | null = null): void {
+    if (roomCode) {
+      this.socket.connect(sessionId, roomCode);
+    } else {
+      this.socket.connect(sessionId);
+    }
   }
 
   /** Retries `JOIN` after a non-fatal error such as `ROOM_FULL`. */
-  retryJoin(sessionId: string): void {
+  retryJoin(sessionId: string, roomCode: string | null = null): void {
     if (this.socket.status() === 'open') {
       this.socket.join(sessionId);
     } else {
-      this.socket.connect(sessionId);
+      this.join(sessionId, roomCode);
     }
   }
 
@@ -82,6 +86,35 @@ export class RoomStore {
     this.socket.send({ type: 'PLACE_BOMB', data: {} });
   }
 
+  /** Host-only: lock or unlock the room for automatic matchmaking. */
+  setLocked(locked: boolean): void {
+    this.socket.send({ type: 'LOCK_ROOM', data: { locked } });
+  }
+
+  /** Host-only: freeze the lobby or countdown timer. */
+  pauseTimer(): void {
+    this.socket.send({ type: 'PAUSE_TIMER', data: {} });
+  }
+
+  /** Host-only: resume the paused timer with the remaining time. */
+  resumeTimer(): void {
+    this.socket.send({ type: 'RESUME_TIMER', data: {} });
+  }
+
+  /** Host-only: start the match now. */
+  startNow(): void {
+    this.socket.send({ type: 'START_NOW', data: {} });
+  }
+
+  /** Returns the finished room to the waiting phase for another match. */
+  sendBackToRoom(): void {
+    this.socket.send({ type: 'BACK_TO_ROOM', data: {} });
+  }
+
+  clearMatchEnd(): void {
+    this.matchEndState.set(null);
+  }
+
   dismissError(): void {
     this.errorState.set(null);
   }
@@ -90,11 +123,6 @@ export class RoomStore {
   leave(): void {
     this.socket.close();
     this.reset();
-  }
-
-  /** Parks the socket after `MATCH_END` without losing the result signal. */
-  parkSocket(reason = 'match finished'): void {
-    this.socket.close(reason);
   }
 
   reset(): void {
@@ -115,11 +143,14 @@ export class RoomStore {
       case 'ERROR':
         this.errorState.set(message.data);
         break;
+      case 'MATCH_START':
+        this.matchEndState.set(null);
+        break;
       case 'MATCH_END':
         this.matchEndState.set(message.data);
         break;
       default:
-        break; // MATCH_START / TILES / SNAPSHOT belong to GameViewService
+        break; // TILES / SNAPSHOT belong to GameViewService
     }
   }
 }

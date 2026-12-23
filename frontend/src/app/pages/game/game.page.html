@@ -7,7 +7,7 @@
       </strong>
       <span class="game__spawn">Start · {{ player.corner.toLowerCase().replace('_', ' ') }}</span>
     }
-    <p class="game__room" [title]="roomId()">Room {{ roomId().slice(0, 8) }}</p>
+    <p class="game__room">Room code {{ roomId() || '-' }}</p>
     <app-connection-banner [status]="status()" [message]="closeReason()" />
     @if (disconnected()) {
       <button class="btn btn--ghost" type="button" (click)="backToNickname()">

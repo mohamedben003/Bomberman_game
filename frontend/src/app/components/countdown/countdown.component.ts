@@ -17,11 +17,19 @@ const MS_PER_SECOND = 1000;
   selector: 'app-countdown',
   template: `
     @if (timer(); as current) {
-      <section class="countdown panel" [class.countdown--urgent]="secondsLeft() <= 3">
+      <section
+        class="countdown panel"
+        [class.countdown--urgent]="secondsLeft() <= 3"
+        [class.countdown--paused]="current.paused"
+      >
         <p class="countdown__label">{{ label(current.kind) }}</p>
         <p class="countdown__value">{{ secondsLeft() }}<span class="countdown__unit">s</span></p>
         <div class="countdown__bar"><span [style.width.%]="progress()"></span></div>
-        <p class="countdown__hint">{{ hint(current.kind) }}</p>
+        @if (current.paused) {
+          <p class="countdown__hint">Timer paused by the host.</p>
+        } @else {
+          <p class="countdown__hint">{{ hint(current.kind) }}</p>
+        }
       </section>
     } @else {
       <section class="countdown panel">

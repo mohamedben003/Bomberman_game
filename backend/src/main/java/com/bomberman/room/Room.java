@@ -18,19 +18,20 @@ public final class Room {
 	public static final int MAX_PLAYERS = 4;
 	public static final int MIN_PLAYERS = 2;
 
-	private final UUID id;
+	private final String id;
 	private final Instant createdAt;
 	private final Map<UUID, RoomPlayer> members = new LinkedHashMap<>();
 	private RoomPhase phase = RoomPhase.WAITING;
 	private LobbyTimer timer;
 	private MatchSession match;
+	private boolean locked;
 
-	public Room(UUID id, Instant createdAt) {
+	public Room(String id, Instant createdAt) {
 		this.id = id;
 		this.createdAt = createdAt;
 	}
 
-	public UUID id() {
+	public String id() {
 		return id;
 	}
 
@@ -60,6 +61,23 @@ public final class Room {
 
 	public synchronized void match(MatchSession match) {
 		this.match = match;
+	}
+
+	public synchronized boolean locked() {
+		return locked;
+	}
+
+	public synchronized void locked(boolean locked) {
+		this.locked = locked;
+	}
+
+	/** The host is the earliest-joined member still in the room. */
+	public synchronized UUID hostId() {
+		return members.isEmpty() ? null : members.keySet().iterator().next();
+	}
+
+	public synchronized boolean isHost(UUID playerId) {
+		return playerId != null && playerId.equals(hostId());
 	}
 
 	public synchronized boolean hasNickname(String nickname) {
@@ -131,7 +149,7 @@ public final class Room {
 			.map(member -> new RoomSnapshot.Member(member.playerId(), member.nickname(), member.slot(),
 					member.connected()))
 			.toList();
-		return new RoomSnapshot(id, phase, rows, timer);
+		return new RoomSnapshot(id, phase, rows, timer, hostId(), locked);
 	}
 
 }

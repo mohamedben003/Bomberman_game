@@ -20,6 +20,7 @@ public final class MatchSession {
 	private final GameEngine engine;
 	private final List<Participant> participants;
 	private final Deque<MatchAction> pendingActions = new ArrayDeque<>();
+	private boolean started;
 	private boolean finished;
 	private MatchResult result;
 
@@ -73,6 +74,15 @@ public final class MatchSession {
 			}
 		}
 		return tilesChanged;
+	}
+
+	/** True once MATCH_START and the tick 0 snapshot have been sent; ticking waits for it. */
+	public boolean started() {
+		return started;
+	}
+
+	public void start() {
+		this.started = true;
 	}
 
 	public boolean finished() {

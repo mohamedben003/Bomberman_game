@@ -22,6 +22,8 @@ export class GameSocketService {
   private generation = 0;
   /** Session bound to the current socket, so a new session cannot reuse it. */
   private connectedSessionId: string | null = null;
+  /** Optional room code reused by a retried `JOIN` on the same socket. */
+  private requestedRoomCode: string | null = null;
 
   private readonly incoming = new Subject<ServerMessage>();
   private readonly statusState = signal<SocketStatus>('idle');
@@ -33,8 +35,11 @@ export class GameSocketService {
   /** Reason of the last close, shown by the connection banner. */
   readonly closeReason = this.closeReasonState.asReadonly();
 
-  /** Opens the tab's only socket and sends `JOIN` as soon as it is open. */
-  connect(sessionId: string): void {
+  /**
+   * Opens the tab's only socket and sends `JOIN` as soon as it is open.
+   * An optional room code asks the server for that exact room.
+   */
+  connect(sessionId: string, roomCode: string | null = null): void {
     if (this.socket && (this.socket.readyState === WebSocket.CONNECTING || this.socket.readyState === WebSocket.OPEN)) {
       if (this.connectedSessionId === sessionId) {
         return; // one socket per tab, even if a page asks twice
@@ -50,6 +55,7 @@ export class GameSocketService {
 
     const generation = ++this.generation;
     this.connectedSessionId = sessionId;
+    this.requestedRoomCode = roomCode?.trim() ? roomCode.trim().toUpperCase() : null;
     this.statusState.set('connecting');
     this.closeReasonState.set(null);
 
@@ -62,7 +68,7 @@ export class GameSocketService {
         return;
       }
       this.statusState.set('open');
-      this.send({ type: 'JOIN', data: { sessionId } });
+      this.send(this.joinMessage(sessionId));
     };
 
     socket.onmessage = (event: MessageEvent<unknown>) => {
@@ -91,6 +97,7 @@ export class GameSocketService {
       }
       this.socket = null;
       this.connectedSessionId = null;
+      this.requestedRoomCode = null;
       this.statusState.set('closed');
       this.closeReasonState.set(event.reason || 'connection closed (' + event.code + ')');
     };
@@ -107,7 +114,15 @@ export class GameSocketService {
 
   /** Re-sends `JOIN` on the current socket (used to retry a non-fatal room error). */
   join(sessionId: string): void {
-    this.send({ type: 'JOIN', data: { sessionId } });
+    this.send(this.joinMessage(sessionId));
+  }
+
+  private joinMessage(sessionId: string): ClientMessage {
+    const data: { sessionId: string; roomCode?: string } = { sessionId };
+    if (this.requestedRoomCode) {
+      data.roomCode = this.requestedRoomCode;
+    }
+    return { type: 'JOIN', data };
   }
 
   /** Closes the socket on purpose (leaving the room / match finished). */
@@ -115,6 +130,7 @@ export class GameSocketService {
     const socket = this.socket;
     this.socket = null;
     this.connectedSessionId = null;
+    this.requestedRoomCode = null;
     this.generation++; // invalidate every callback of the old socket
     this.detach(socket);
     if (socket && socket.readyState <= WebSocket.OPEN) {

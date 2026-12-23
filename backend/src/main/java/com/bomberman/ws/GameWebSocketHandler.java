@@ -5,7 +5,9 @@ import com.bomberman.game.model.Direction;
 import com.bomberman.room.ActionStatus;
 import com.bomberman.room.MatchAction;
 import com.bomberman.room.NicknameTakenException;
+import com.bomberman.room.RoomClosedException;
 import com.bomberman.room.RoomFullException;
+import com.bomberman.room.RoomNotFoundException;
 import com.bomberman.room.RoomService;
 import com.bomberman.room.RoomSnapshot;
 import com.bomberman.session.GuestSession;
@@ -146,6 +148,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 			case "MOVE" -> handleMove(session, connection, data);
 			case "STOP" -> handleAction(session, connection, MatchAction.Kind.STOP, null);
 			case "PLACE_BOMB" -> handleAction(session, connection, MatchAction.Kind.PLACE_BOMB, null);
+			case "LOCK_ROOM" -> handleLockRoom(session, connection, data);
+			case "PAUSE_TIMER" -> handleHostAction(session, connection, "PAUSE_TIMER");
+			case "RESUME_TIMER" -> handleHostAction(session, connection, "RESUME_TIMER");
+			case "START_NOW" -> handleHostAction(session, connection, "START_NOW");
+			case "BACK_TO_ROOM" -> handleBackToRoom(session, connection);
 			default -> badMessage(session, connection, "UNKNOWN_TYPE", "Unsupported message type: " + type);
 		}
 	}
@@ -173,12 +180,28 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 				return;
 			}
 
+			String roomCode = null;
+			if (data != null) {
+				JsonNode codeNode = data.get("roomCode");
+				if (codeNode != null && codeNode.isTextual()) {
+					roomCode = codeNode.asText();
+				}
+			}
+
 			RoomSnapshot snapshot;
 			try {
-				snapshot = rooms.join(guest);
+				snapshot = rooms.join(guest, roomCode);
 			}
 			catch (NicknameTakenException exception) {
 				sendErrorAndClose(session, "NICKNAME_TAKEN", "That nickname is already used in this room.");
+				return;
+			}
+			catch (RoomNotFoundException exception) {
+				sendErrorAndClose(session, "ROOM_NOT_FOUND", "No room has this code.");
+				return;
+			}
+			catch (RoomClosedException exception) {
+				sendErrorAndClose(session, "ROOM_CLOSED", "That room is not accepting players.");
 				return;
 			}
 			catch (RoomFullException exception) {
@@ -241,6 +264,38 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 			Direction direction) {
 		GuestSession guest = connection.guest();
 		ActionStatus status = rooms.act(connection.roomId(), guest.playerId(), kind, direction);
+		sendActionStatus(session, status);
+	}
+
+	private void handleHostAction(WebSocketSession session, ClientConnection connection, String action) {
+		GuestSession guest = connection.guest();
+		String roomId = connection.roomId();
+		ActionStatus status = switch (action) {
+			case "PAUSE_TIMER" -> rooms.pauseTimer(roomId, guest.playerId());
+			case "RESUME_TIMER" -> rooms.resumeTimer(roomId, guest.playerId());
+			default -> rooms.startNow(roomId, guest.playerId());
+		};
+		sendActionStatus(session, status);
+	}
+
+	private void handleLockRoom(WebSocketSession session, ClientConnection connection, JsonNode data) {
+		JsonNode node = data == null ? null : data.get("locked");
+		if (node == null || !node.isBoolean()) {
+			badMessage(session, connection, "INVALID_MESSAGE", "locked must be a boolean.");
+			return;
+		}
+		GuestSession guest = connection.guest();
+		ActionStatus status = rooms.setLocked(connection.roomId(), guest.playerId(), node.asBoolean());
+		sendActionStatus(session, status);
+	}
+
+	private void handleBackToRoom(WebSocketSession session, ClientConnection connection) {
+		GuestSession guest = connection.guest();
+		ActionStatus status = rooms.backToRoom(connection.roomId(), guest.playerId());
+		sendActionStatus(session, status);
+	}
+
+	private void sendActionStatus(WebSocketSession session, ActionStatus status) {
 		switch (status) {
 			case OK -> {
 			}
@@ -248,6 +303,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 			case NOT_ALIVE -> sendError(session, "NOT_ALIVE", "Eliminated players cannot act.", false);
 			case MATCH_FINISHED -> sendError(session, "MATCH_FINISHED", "The match is over.", false);
 			case INVALID -> sendError(session, "INVALID_MESSAGE", "Invalid action.", false);
+			case NOT_HOST -> sendError(session, "NOT_HOST", "Only the host can do that.", false);
+			case NOT_ENOUGH_PLAYERS -> sendError(session, "NOT_ENOUGH_PLAYERS",
+					"At least two players are needed.", false);
 		}
 	}
 

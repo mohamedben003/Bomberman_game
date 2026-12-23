@@ -32,7 +32,9 @@ function roomState(count = 2): ServerMessage {
     ].slice(0, count),
     count,
     maxPlayers: 4,
-    timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123 },
+    hostPlayerId: 'p0',
+    locked: false,
+    timer: { kind: 'WAITING', secondsLeft: 17, endsAtEpochMs: 123, paused: false },
   };
   return { type: 'ROOM_STATE', data: state };
 }
@@ -142,5 +144,10 @@ describe('RoomStore', () => {
     store.retryJoin('session-1');
     expect(socket.join).toHaveBeenCalledWith('session-1');
     expect(socket.connect).not.toHaveBeenCalled();
+  });
+
+  it('passes the room code to the socket when join is called with a code', () => {
+    store.join('session-1', 'K7M2QX');
+    expect(socket.connect).toHaveBeenCalledWith('session-1', 'K7M2QX');
   });
 });

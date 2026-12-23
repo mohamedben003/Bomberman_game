@@ -76,7 +76,12 @@
     </section>
 
     <div class="results__actions">
-      <button class="btn" type="button" (click)="playAgain()">Play again</button>
+      @if (inRoom()) {
+        <button class="btn" type="button" (click)="backToRoom()">Back to room</button>
+      }
+      <button class="btn" [class.btn--ghost]="inRoom()" type="button" (click)="playAgain()">
+        Play again
+      </button>
       <a class="btn btn--ghost" routerLink="/history">Match history</a>
     </div>
   }
