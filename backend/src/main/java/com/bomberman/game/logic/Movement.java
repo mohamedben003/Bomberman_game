@@ -85,6 +85,11 @@ public final class Movement {
 		if (!state.inBounds(destX, destY) || state.tile(state.cellAt(destX, destY)) != Tile.FLOOR) {
 			return false;
 		}
+		for (PlayerState other : state.players()) {
+			if (other.alive() && overlapsCell(other, destX, destY)) {
+				return false; // never push a bomb onto a player: the solid cell would trap them
+			}
+		}
 		Bomb bomb = state.bombAt(bombX, bombY);
 		if (bomb == null) {
 			return false;
@@ -168,9 +173,13 @@ public final class Movement {
 	}
 
 	private static boolean overlaps(PlayerState player, Bomb bomb) {
+		return overlapsCell(player, bomb.cellX(), bomb.cellY());
+	}
+
+	private static boolean overlapsCell(PlayerState player, int cellX, int cellY) {
 		double half = GameConstants.PLAYER_HITBOX_HALF;
-		return player.x() + half > bomb.cellX() && player.x() - half < bomb.cellX() + 1
-				&& player.y() + half > bomb.cellY() && player.y() - half < bomb.cellY() + 1;
+		return player.x() + half > cellX && player.x() - half < cellX + 1
+				&& player.y() + half > cellY && player.y() - half < cellY + 1;
 	}
 
 }

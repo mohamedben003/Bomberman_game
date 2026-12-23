@@ -49,6 +49,25 @@ class PowerUpsTest {
 	}
 
 	@Test
+	void kickDoesNotPushABombOntoAnotherPlayer() {
+		GameEngine engine = EngineTestWorld.engine(2);
+		PlayerState player = engine.players().getFirst();
+		PlayerState other = engine.players().get(1);
+		player.position(4.5, 5.5);
+		other.position(5.5, 5.5);
+		player.enableKick();
+		engine.placeBomb(1);
+		other.position(6.5, 5.5);
+
+		engine.setDirection(0, Direction.RIGHT);
+		EngineTestWorld.stepTicks(engine, 4);
+
+		assertThat(EngineTestWorld.tileAt(engine, 5, 5)).isEqualTo(Tile.BOMB);
+		assertThat(EngineTestWorld.tileAt(engine, 6, 5)).isEqualTo(Tile.FLOOR);
+		assertThat(player.x()).isLessThan(5.0);
+	}
+
+	@Test
 	void withoutKickAnAdjacentBombBlocksThePlayer() {
 		GameEngine engine = EngineTestWorld.engine(2);
 		PlayerState player = engine.players().getFirst();

@@ -128,7 +128,7 @@ app-players-layer {
 }
 
 .cell.t9::after {
-  content: 'S';
+  content: 'D';
 }
 
 .cell.t10 {
