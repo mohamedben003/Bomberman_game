@@ -24,6 +24,9 @@ export class TilesLayerComponent {
     5: 'Extra bomb · place one more bomb at a time (max 5)',
     6: 'Blast range · one more tile in each direction (max 6)',
     7: 'Speed · move 0.6 tiles/s faster (max 5.3)',
+    8: 'Kick · walk into a bomb to push it one clear tile',
+    9: 'Shield · ignore flames for 5 seconds',
+    10: 'Remote · press Space at full capacity to detonate your oldest bomb',
   };
 
   /** Built once: 195 indices in fixed order. */
@@ -35,7 +38,7 @@ export class TilesLayerComponent {
   /** Tile code to CSS class. The client only maps codes; it never decides rules. */
   protected cellClass(index: number): string {
     const code = this.tiles()[index];
-    const safe = typeof code === 'number' && code >= 0 && code <= 7 ? code : 0;
+    const safe = typeof code === 'number' && code >= 0 && Number.isInteger(code) && code <= 10 ? code : 0;
     return 'cell t' + safe;
   }
 }

@@ -5,6 +5,7 @@ import com.bomberman.game.GameState;
 import com.bomberman.game.model.Bomb;
 import com.bomberman.game.model.Direction;
 import com.bomberman.game.model.PlayerState;
+import com.bomberman.game.model.Tile;
 
 /**
  * Centre-based movement with a square hitbox, collision sub-steps and corner assist.
@@ -51,12 +52,52 @@ public final class Movement {
 			double nextX = player.x() + direction.dx() * step;
 			double nextY = player.y() + direction.dy() * step;
 			if (!fits(state, player, nextX, nextY)) {
-				break;
+				if (!tryKick(state, player, direction) || !fits(state, player, nextX, nextY)) {
+					break;
+				}
 			}
 			player.position(nextX, nextY);
 			moved = true;
 		}
 		return moved;
+	}
+
+	/**
+	 * Kick power-up: when the player walks into an adjacent bomb on their lane, the bomb moves one
+	 * cell in the walking direction if the cell beyond it is empty floor.
+	 */
+	private static boolean tryKick(GameState state, PlayerState player, Direction direction) {
+		if (!player.hasKick()) {
+			return false;
+		}
+		int bombX = player.cellX() + direction.dx();
+		int bombY = player.cellY() + direction.dy();
+		if (!state.inBounds(bombX, bombY) || state.tile(state.cellAt(bombX, bombY)) != Tile.BOMB) {
+			return false;
+		}
+		double laneCentre = direction.horizontal() ? Math.floor(player.y()) + 0.5 : Math.floor(player.x()) + 0.5;
+		double offset = direction.horizontal() ? player.y() - laneCentre : player.x() - laneCentre;
+		if (Math.abs(offset) > GameConstants.CORNER_ASSIST) {
+			return false;
+		}
+		int destX = bombX + direction.dx();
+		int destY = bombY + direction.dy();
+		if (!state.inBounds(destX, destY) || state.tile(state.cellAt(destX, destY)) != Tile.FLOOR) {
+			return false;
+		}
+		for (PlayerState other : state.players()) {
+			if (other.alive() && overlapsCell(other, destX, destY)) {
+				return false; // never push a bomb onto a player: the solid cell would trap them
+			}
+		}
+		Bomb bomb = state.bombAt(bombX, bombY);
+		if (bomb == null) {
+			return false;
+		}
+		state.setTile(state.cellAt(bombX, bombY), Tile.FLOOR);
+		state.setTile(state.cellAt(destX, destY), Tile.BOMB);
+		bomb.moveTo(destX, destY);
+		return true;
 	}
 
 	/**
@@ -132,9 +173,13 @@ public final class Movement {
 	}
 
 	private static boolean overlaps(PlayerState player, Bomb bomb) {
+		return overlapsCell(player, bomb.cellX(), bomb.cellY());
+	}
+
+	private static boolean overlapsCell(PlayerState player, int cellX, int cellY) {
 		double half = GameConstants.PLAYER_HITBOX_HALF;
-		return player.x() + half > bomb.cellX() && player.x() - half < bomb.cellX() + 1
-				&& player.y() + half > bomb.cellY() && player.y() - half < bomb.cellY() + 1;
+		return player.x() + half > cellX && player.x() - half < cellX + 1
+				&& player.y() + half > cellY && player.y() - half < cellY + 1;
 	}
 
 }

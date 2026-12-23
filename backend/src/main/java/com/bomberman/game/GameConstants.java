@@ -21,6 +21,7 @@ public final class GameConstants {
 	public static final long BOMB_FUSE_MS = 3_000;
 	public static final long FLAME_MS = 500;
 	public static final long INVULNERABILITY_MS = 2_000;
+	public static final long SHIELD_MS = 5_000;
 
 	public static final int BASE_BOMBS = 1;
 	public static final int BASE_RANGE = 1;

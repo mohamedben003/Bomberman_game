@@ -63,7 +63,13 @@ public final class GameEngine {
 
 	public boolean placeBomb(int slot) {
 		PlayerState player = state.player(slot);
-		return player != null && Bombs.place(state, player);
+		if (player == null || !player.alive()) {
+			return false;
+		}
+		if (player.hasRemote() && player.activeBombs() >= player.maxBombs()) {
+			return Bombs.detonateOldest(state, slot);
+		}
+		return Bombs.place(state, player);
 	}
 
 	/** Disconnect forfeit: remaining lives are lost immediately. */
@@ -89,8 +95,10 @@ public final class GameEngine {
 		state.clearEliminatedThisStep();
 		state.advanceTime(dtMs);
 
+		long tileVersionBefore = state.tileVersion();
 		Movement.moveAll(state, dtMs);
-		boolean tilesChanged = PowerUps.collectAll(state);
+		boolean tilesChanged = state.tileVersion() != tileVersionBefore;
+		tilesChanged |= PowerUps.collectAll(state);
 		tilesChanged |= Bombs.update(state);
 		tilesChanged |= PowerUps.expireFlames(state);
 		Damage.apply(state);
@@ -145,7 +153,8 @@ public final class GameEngine {
 			players.add(new PlayerSnapshot(player.playerId(), player.slot(), round(player.x()), round(player.y()),
 					player.direction(), player.moving(), player.alive(), player.lives(),
 					player.invulnerable(state.elapsedMs()), player.activeBombs(), player.maxBombs(),
-					player.range(), player.speedLevel(), round(player.speed())));
+					player.range(), player.speedLevel(), round(player.speed()), player.hasKick(),
+					player.shieldSeconds(state.elapsedMs()), player.hasRemote()));
 		}
 		return new GameSnapshot(state.tick(), List.copyOf(players));
 	}

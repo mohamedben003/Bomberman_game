@@ -40,11 +40,26 @@ import type { HudPlayer } from '../../core/game-view.service';
             <small>{{ player.speedLevel >= 3 ? 'MAX' : 'tiles/s' }}</small>
           </div>
         </dl>
+        @if (player.kick || player.shieldSeconds || player.remote) {
+          <div class="hud__abilities">
+            @if (player.kick) {
+              <span title="Walk into a bomb to push it"><i class="perk t8"></i>Kick</span>
+            }
+            @if (player.shieldSeconds) {
+              <span title="Protected from flames"><i class="perk t9"></i>{{ player.shieldSeconds }}s</span>
+            }
+            @if (player.remote) {
+              <span title="Space at full capacity detonates your oldest bomb"><i class="perk t10"></i>Remote</span>
+            }
+          </div>
+        }
         <div class="hud__notice" role="status">
           @if (notice()) {
             <strong>{{ notice() }}</strong>
           } @else {
-            Walk over a token to upgrade its stat.
+            {{ player.remote && player.activeBombs >= player.maxBombs
+              ? 'Space detonates your oldest bomb.'
+              : 'Walk over a token to collect it.' }}
           }
         </div>
         @if (!player.alive) {
@@ -85,6 +100,9 @@ export class HudComponent implements OnDestroy {
       if (current.maxBombs > last.maxBombs) gains.push('Bomb capacity +' + (current.maxBombs - last.maxBombs));
       if (current.range > last.range) gains.push('Blast range +' + (current.range - last.range));
       if (current.speed > last.speed) gains.push('Speed +' + (current.speed - last.speed).toFixed(1) + ' tiles/s');
+      if (current.kick && !last.kick) gains.push('Kick · walk into bombs to push');
+      if ((current.shieldSeconds ?? 0) > (last.shieldSeconds ?? 0)) gains.push('Shield · 5s');
+      if (current.remote && !last.remote) gains.push('Remote · Space at full capacity');
       if (gains.length) {
         clearTimeout(this.timer);
         this.notice.set(gains.join(' · '));

@@ -60,6 +60,9 @@ export interface SnapshotPlayer {
   activeBombs: number;
   maxBombs: number;
   range: number;
+  kick?: boolean;
+  shieldSeconds?: number;
+  remote?: boolean;
   speedLevel: number;
   /** Tiles per second, already including power-ups. */
   speed: number;

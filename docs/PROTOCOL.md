@@ -267,7 +267,7 @@ All messages use `{ "type": "...", "data": { ... } }`.
 ```
 
 - Allowed only in `PLAYING` and while alive.
-- One-shot request. The engine checks bomb limit, cell, phase and life state; an illegal request changes
+- With Remote at capacity, this triggers the oldest owned bomb. Otherwise this is a one-shot request. The engine checks bomb limit, cell, phase and life state; an illegal request changes
   nothing.
 
 ### 4.6 `LOCK_ROOM`
@@ -461,6 +461,7 @@ Sent every server tick (~30 Hz) while `PLAYING`.
   tick.
 - Dead/eliminated players remain in the array with `alive: false`, `lives: 0`; they do not move.
 - `invulnerable`: server-calculated; the client only renders the blink.
+- `kick` and `remote` are booleans. `shieldSeconds` is rounded up (0–5), independent of respawn protection. Tile codes 8, 9 and 10 are Kick, Shield and Remote.
 - `activeBombs`, `maxBombs`, `range`, `speedLevel`, `speed`: current stats for the HUD. Power-ups are
   already applied; the client never computes them.
 - Snapshots are identical for every player in the room; the server serializes once.

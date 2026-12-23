@@ -25,7 +25,7 @@ Angular app only displays them.
 | `MAX_RANGE` | 6 | Power-up cap |
 | `BLOCK_DENSITY` | 0.65 | Share of eligible floor cells that become blocks |
 | `POWERUP_DROP_CHANCE` | 0.30 | Share of blocks hiding a power-up |
-| `POWERUP_MIN_PER_TYPE` | 3 | Guaranteed hidden bombs/flames/speed power-ups on the default map |
+| `POWERUP_MIN_PER_TYPE` | 3 | Guaranteed hidden tokens of each of the six types on the default map |
 | `SAFE_ZONE_ARM` | 3 | Cells kept clear from each spawn along both edges |
 | `PLAYER_HITBOX_HALF` | 0.35 tiles | Square hitbox centred on the player |
 | `CORNER_ASSIST` | 0.40 tiles | Maximum sideways offset for corner assist |
@@ -63,6 +63,9 @@ when a player dies.
 | `5` | `POWERUP_BOMB` | yes | `maxBombs + 1` |
 | `6` | `POWERUP_FLAME` | yes | `range + 1` |
 | `7` | `POWERUP_SPEED` | yes | `speedLevel + 1` |
+| `8` | `POWERUP_KICK` | yes | Walk into a bomb to push it one cell onto clear, unoccupied floor. |
+| `9` | `POWERUP_SHIELD` | yes | Protect against flames for five seconds from pickup. |
+| `10` | `POWERUP_REMOTE` | yes | At full capacity, PLACE_BOMB triggers the oldest owned bomb on the next step. |
 
 The server sends the complete `COLS*ROWS` array whenever any tile changes. The client maps codes to CSS
 classes; it never invents tiles.
@@ -99,9 +102,8 @@ base speed covers the escape distance long before the 3 s fuse; this is rechecke
 1. Each eligible `FLOOR` cell outside the safe zones becomes `BLOCK` with probability 0.65.
 2. If fewer than 9 blocks were produced (only possible when tests override density), convert eligible
    floor cells until there are 9.
-3. Choose `min(blockCount, max(round(blockCount * 0.30), 9))` blocks to hide a power-up.
-4. Build a shuffled deck containing at least 3 `POWERUP_BOMB`, 3 `POWERUP_FLAME` and 3
-   `POWERUP_SPEED`; fill the rest with random types; assign one deck entry per chosen block.
+3. Choose `min(blockCount, max(round(blockCount * 0.30), 18))` blocks to hide a power-up.
+4. Build a shuffled deck containing at least 3 of each of the six types; fill the rest with random types; assign one deck entry per chosen block.
 5. A hidden power-up is revealed when its block is destroyed (after the destroying flame expires). The
    block tile becomes the power-up code, not `FLOOR`.
 
@@ -177,8 +179,11 @@ snapshot.
   - `POWERUP_BOMB`: `maxBombs + 1` (cap 5);
   - `POWERUP_FLAME`: `range + 1` (cap 6);
   - `POWERUP_SPEED`: `speedLevel + 1` (cap 3).
+  - `POWERUP_KICK`: push a bomb one tile if aligned and the destination is free floor.
+  - `POWERUP_SHIELD`: five seconds of protection from pickup, refreshed on recollection.
+  - `POWERUP_REMOTE`: at capacity, trigger the oldest owned bomb. Normal fuses still apply.
 - At the cap the tile is still consumed; the stat does not increase further.
-- Upgrades last until the match ends, including after losing a life, respawning and being eliminated
+- Except for Shield, upgrades last until the match ends, including after losing a life, respawning and being eliminated
   (the eliminated player's stats are only for the final result).
 - Power-ups are not shared: collection removes the tile for everyone.
 - Flames destroy exposed power-ups and continue through them. Hidden power-ups only become tiles after

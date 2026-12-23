@@ -83,6 +83,20 @@ describe('GameViewService', () => {
     socket.messages$.next(message);
   }
 
+  it('refreshes the HUD for each new power-up without a position change', () => {
+    emit(startMessage(), 1000);
+    emit(snapshot(0, 1.5), 1000);
+    const effects = { kick: true, remote: true, shieldSeconds: 5 };
+    const frames = [effects, { ...effects, shieldSeconds: 0 }, { ...effects, shieldSeconds: 0, kick: false }];
+    frames.forEach((state, i) => {
+      const msg = snapshot(i + 1, 1.5);
+      if (msg.type !== 'SNAPSHOT') throw new Error('Expected snapshot');
+      Object.assign(msg.data.players[0], state);
+      emit(msg, 1033 + i * 33);
+      expect(service.stats()[0]).toMatchObject(state);
+    });
+  });
+
   it('maps server ticks onto the local clock and interpolates 66 ms behind', () => {
     emit(startMessage(), 1000);
     emit(snapshot(0, 1.5), 1000);

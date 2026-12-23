@@ -286,6 +286,19 @@ h1, h2, h3 {
   font-size: .68rem;
 }
 .hud__lives { color: #ac2637; letter-spacing: .09em; font-size: 1rem; font-weight: 900; }
+.hud__abilities, .hud__abilities span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hud__abilities {
+  flex-wrap: wrap;
+  justify-content: space-around;
+  padding: 4px 0;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.hud__abilities .perk { width: 21px; height: 21px; }
 .hud__stats { gap: 6px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .hud__stat {
   text-align: center;

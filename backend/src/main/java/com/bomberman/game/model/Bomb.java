@@ -12,10 +12,10 @@ public final class Bomb {
 
 	private final long id;
 	private final int ownerSlot;
-	private final int cellX;
-	private final int cellY;
+	private int cellX;
+	private int cellY;
 	private final int range;
-	private final long explodeAt;
+	private long explodeAt;
 	private final Set<Integer> passableSlots = new LinkedHashSet<>();
 
 	public Bomb(long id, int ownerSlot, int cellX, int cellY, int range, long explodeAt) {
@@ -50,6 +50,18 @@ public final class Bomb {
 
 	public long explodeAt() {
 		return explodeAt;
+	}
+
+	/** Remote power-up: makes the bomb due now instead of at the end of its fuse. */
+	public void detonate(long nowMs) {
+		this.explodeAt = Math.min(explodeAt, nowMs);
+	}
+
+	/** Kick power-up: moves the bomb one cell and makes it solid for its owner again. */
+	public void moveTo(int cellX, int cellY) {
+		this.cellX = cellX;
+		this.cellY = cellY;
+		this.passableSlots.clear();
 	}
 
 	public boolean passableBy(int slot) {

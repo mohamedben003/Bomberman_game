@@ -17,6 +17,14 @@ describe('TilesLayerComponent', () => {
     expect(element.querySelectorAll('.cell')).toHaveLength(195);
   });
 
+  it('shows the new token classes and instructions', async () => {
+    const cells = (await create([8, 9, 10])).querySelectorAll('.cell');
+    ['Kick', 'Shield', 'Remote'].forEach((name, i) => {
+      expect(cells[i].className).toBe('cell t' + (8 + i));
+      expect(cells[i].getAttribute('title')).toContain(name);
+    });
+  });
+
   it('maps every tile code to its class', async () => {
     const tiles = Array.from({ length: TILE_COUNT }, () => 0);
     tiles[0] = 1; // wall
@@ -40,7 +48,7 @@ describe('TilesLayerComponent', () => {
   });
 
   it('falls back to floor for an unknown code or a short array', async () => {
-    const tiles = [9, -1];
+    const tiles = [11, -1];
     const element = await create(tiles);
     const cells = element.querySelectorAll('.cell');
 

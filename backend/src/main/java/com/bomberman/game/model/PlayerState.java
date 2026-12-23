@@ -30,6 +30,9 @@ public final class PlayerState {
 	private int range = GameConstants.BASE_RANGE;
 	private int speedLevel = 0;
 	private int activeBombs = 0;
+	private long shieldUntil;
+	private boolean kick = false;
+	private boolean remote = false;
 
 	public PlayerState(Participant participant, Corner corner) {
 		this.playerId = participant.playerId();
@@ -128,6 +131,32 @@ public final class PlayerState {
 
 	public void invulnerableUntil(long until) {
 		this.invulnerableUntil = until;
+	}
+
+	/** Shield power-up: five seconds of invulnerability from now, never shorter than the current one. */
+	public void shield(long nowMs) {
+		shieldUntil = nowMs + GameConstants.SHIELD_MS;
+		this.invulnerableUntil = Math.max(invulnerableUntil, shieldUntil);
+	}
+
+	public int shieldSeconds(long nowMs) {
+		return (int) ((Math.max(0, shieldUntil - nowMs) + 999) / 1000);
+	}
+
+	public boolean hasKick() {
+		return kick;
+	}
+
+	public void enableKick() {
+		this.kick = true;
+	}
+
+	public boolean hasRemote() {
+		return remote;
+	}
+
+	public void enableRemote() {
+		this.remote = true;
 	}
 
 	public boolean invulnerable(long elapsedMs) {

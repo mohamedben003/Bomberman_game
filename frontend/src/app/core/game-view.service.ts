@@ -38,6 +38,9 @@ export interface HudPlayer {
   activeBombs: number;
   maxBombs: number;
   range: number;
+  kick?: boolean;
+  shieldSeconds?: number;
+  remote?: boolean;
   speedLevel: number;
   speed: number;
 }
@@ -310,6 +313,9 @@ export class GameViewService {
       activeBombs: player.activeBombs,
       maxBombs: player.maxBombs,
       range: player.range,
+      kick: player.kick,
+      remote: player.remote,
+      shieldSeconds: player.shieldSeconds,
       speedLevel: player.speedLevel,
       speed: player.speed,
     }));
@@ -342,6 +348,9 @@ function sameStats(current: readonly HudPlayer[], next: readonly HudPlayer[]): b
       a.activeBombs !== b.activeBombs ||
       a.maxBombs !== b.maxBombs ||
       a.range !== b.range ||
+      a.kick !== b.kick ||
+      a.remote !== b.remote ||
+      a.shieldSeconds !== b.shieldSeconds ||
       a.speedLevel !== b.speedLevel ||
       a.speed !== b.speed
     ) {

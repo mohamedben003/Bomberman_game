@@ -27,6 +27,7 @@ public final class GameState {
 
 	private long elapsedMs;
 	private int tick;
+	private long tileVersion;
 	private long nextBombId = 1;
 	private MatchResult result;
 
@@ -46,6 +47,12 @@ public final class GameState {
 
 	public void setTile(int cell, Tile tile) {
 		tiles[cell] = tile.code();
+		tileVersion++;
+	}
+
+	/** Bumped by every {@link #setTile}; lets the engine detect movement-driven changes such as a kick. */
+	public long tileVersion() {
+		return tileVersion;
 	}
 
 	public boolean inBounds(int x, int y) {
