@@ -66,7 +66,7 @@ public final class GameEngine {
 		if (player == null || !player.alive()) {
 			return false;
 		}
-		if (player.hasRemote() && player.activeBombs() > 0) {
+		if (player.hasRemote() && player.activeBombs() >= player.maxBombs()) {
 			return Bombs.detonateOldest(state, slot);
 		}
 		return Bombs.place(state, player);

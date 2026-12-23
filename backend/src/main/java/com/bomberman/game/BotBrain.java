@@ -20,10 +20,11 @@ import java.util.function.IntPredicate;
  * Rule-based bot for one slot. Each tick it reads the world and acts with the same intentions
  * as a human socket: a direction and a bomb request. The logic is deterministic.
  *
- * <p>Priority order: escape danger, place a scored bomb with a safe escape, collect a power-up,
- * walk next to a block, walk toward an opponent. Movement prefers open safe cells and avoids
- * cells an opponent can hit with a bomb. Bomb scoring counts crates and predicted opponent
- * positions, never exposed power-ups, and needs a time-safe escape after the blast.</p>
+ * <p>Two modes: while the opponent is far ({@link #CLOSE_CELLS} cells or more), the bot farms:
+ * it breaks blocks to find power-ups and collects them, with plain shortest paths and no extra
+ * safety weighting. Once a living opponent is close, it fights to win: it bombed the opponent or
+ * predicted cells, chases the opponent, kicks a bomb toward the opponent when that is safe, and
+ * uses Remote to detonate early. It always leaves its own bomb blast.</p>
  */
 public final class BotBrain {
 
@@ -32,7 +33,11 @@ public final class BotBrain {
 	/** Time kept between the arrival at a cell and the moment it turns to flame. */
 	private static final double ESCAPE_MARGIN_MS = 150;
 	private static final double ARRIVED = 0.05;
+	/** Distance from the cell centre under which a bomb may be placed. */
+	private static final double CENTRE_TOLERANCE = 0.095;
 	private static final int UNVISITED = -2;
+	/** Manhattan distance in cells that switches the bot from farming to fighting. */
+	private static final int CLOSE_CELLS = 5;
 
 	/** Score for one destroyed crate. */
 	private static final int CRATE_SCORE = 10;
@@ -65,28 +70,82 @@ public final class BotBrain {
 			return;
 		}
 		long[] danger = dangerMap(state);
-		int[] threat = threatMap(state);
 		int here = state.cellAt(me.cellX(), me.cellY());
+		boolean combat = opponentClose(state, me);
+		int[] threat = combat ? threatMap(state) : new int[GameConstants.TILE_COUNT];
 
+		if (combat && me.hasKick() && tryKickAttack(engine, state, me, danger)) {
+			return;
+		}
 		if (danger[here] != SAFE) {
-			int[] space = safeSpace(state, danger);
+			int[] space = combat ? safeSpace(state, danger) : new int[GameConstants.TILE_COUNT];
 			moveAlong(engine, state, me, findEscape(state, me, danger, threat, space));
 			return;
 		}
-		if (shouldBomb(state, me, danger, threat) && engine.placeBomb(slot)) {
-			engine.stop(slot);
+		if (tryRemoteDetonate(engine, state, me, danger)) {
 			return;
 		}
-		int[] space = safeSpace(state, danger);
-		int[] path = findPath(state, me, danger, threat, space, cell -> state.tile(cell).powerUp());
-		if (path == null) {
-			path = findPath(state, me, danger, threat, space, cell -> nextToBlock(state, cell));
+		if (shouldBomb(state, me, danger, threat, combat)) {
+			if (!alignToCentre(engine, me)) {
+				return;
+			}
+			engine.stop(slot);
+			if (engine.placeBomb(slot)) {
+				return;
+			}
 		}
-		if (path == null) {
+		int[] space = safeSpace(state, danger);
+		int[] path;
+		if (combat) {
 			path = findPath(state, me, danger, threat, space,
 					cell -> opponentAt(state, cell % GameConstants.COLS, cell / GameConstants.COLS));
+			if (path == null) {
+				path = findPath(state, me, danger, threat, space, cell -> state.tile(cell).powerUp());
+			}
+			if (path == null) {
+				path = findPath(state, me, danger, threat, space, cell -> nextToBlock(state, cell));
+			}
+		}
+		else {
+			path = findPathPlain(state, me, danger, cell -> state.tile(cell).powerUp());
+			if (path == null) {
+				path = findPathPlain(state, me, danger, cell -> nextToBlock(state, cell));
+			}
 		}
 		moveAlong(engine, state, me, path);
+	}
+
+	// --- modes ----------------------------------------------------------------
+
+	private boolean opponentClose(GameState state, PlayerState me) {
+		for (PlayerState player : state.players()) {
+			if (!player.alive() || player.slot() == slot) {
+				continue;
+			}
+			int distance = Math.abs(player.cellX() - me.cellX())
+					+ Math.abs(player.cellY() - me.cellY());
+			if (distance <= CLOSE_CELLS) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Stops and returns true only when the bot is close to the centre of its current cell. */
+	private boolean alignToCentre(GameEngine engine, PlayerState me) {
+		double dx = me.cellX() + 0.5 - me.x();
+		double dy = me.cellY() + 0.5 - me.y();
+		if (Math.abs(dx) <= CENTRE_TOLERANCE && Math.abs(dy) <= CENTRE_TOLERANCE) {
+			engine.stop(slot);
+			return true;
+		}
+		if (Math.abs(dx) >= Math.abs(dy)) {
+			engine.setDirection(slot, dx > 0 ? Direction.RIGHT : Direction.LEFT);
+		}
+		else {
+			engine.setDirection(slot, dy > 0 ? Direction.DOWN : Direction.UP);
+		}
+		return false;
 	}
 
 	// --- safety ---------------------------------------------------------------
@@ -226,6 +285,20 @@ public final class BotBrain {
 		}
 	}
 
+	/** Cells reached by a blast and its chain reactions, without timing. */
+	private static Set<Integer> blastCells(GameState state, int cellX, int cellY, int range) {
+		long[] marked = new long[GameConstants.TILE_COUNT];
+		Arrays.fill(marked, SAFE);
+		markBlast(state, cellX, cellY, range, 0, marked);
+		Set<Integer> cells = new HashSet<>();
+		for (int cell = 0; cell < marked.length; cell++) {
+			if (marked[cell] != SAFE) {
+				cells.add(cell);
+			}
+		}
+		return cells;
+	}
+
 	/**
 	 * BFS to the nearest time-safe cell. Among cells reachable at the same time, the bot prefers
 	 * the one with the most safe room and without an opponent bomb line.
@@ -341,6 +414,41 @@ public final class BotBrain {
 		return null;
 	}
 
+	/** Farming path: plain BFS over safe cells, with no safety weighting. */
+	private int[] findPathPlain(GameState state, PlayerState me, long[] danger, IntPredicate goal) {
+		int start = state.cellAt(me.cellX(), me.cellY());
+		int[] parent = new int[GameConstants.TILE_COUNT];
+		Arrays.fill(parent, UNVISITED);
+		int[] queue = new int[GameConstants.TILE_COUNT];
+		parent[start] = -1;
+		int head = 0;
+		int tail = 0;
+		queue[tail++] = start;
+		while (head < tail) {
+			int cell = queue[head++];
+			if (cell != start && goal.test(cell)) {
+				return pathTo(parent, start, cell);
+			}
+			int x = cell % GameConstants.COLS;
+			int y = cell / GameConstants.COLS;
+			for (Direction direction : Direction.values()) {
+				int nx = x + direction.dx();
+				int ny = y + direction.dy();
+				if (!state.inBounds(nx, ny)) {
+					continue;
+				}
+				int next = state.cellAt(nx, ny);
+				if (parent[next] != UNVISITED || danger[next] != SAFE
+						|| !walkable(state.tile(next))) {
+					continue;
+				}
+				parent[next] = cell;
+				queue[tail++] = next;
+			}
+		}
+		return null;
+	}
+
 	private static int[] pathTo(int[] parent, int start, int goal) {
 		List<Integer> cells = new ArrayList<>();
 		for (int cell = goal; cell != -1; cell = parent[cell]) {
@@ -353,12 +461,123 @@ public final class BotBrain {
 		return path;
 	}
 
+	// --- remote and kick ------------------------------------------------------
+
+	/**
+	 * Remote power-up: when the active-bomb cap is reached, the bomb key detonates the oldest own
+	 * bomb. The bot does this when the blast hits an opponent or a block, and only when the bot
+	 * itself is outside the whole chain blast.
+	 */
+	private boolean tryRemoteDetonate(GameEngine engine, GameState state, PlayerState me,
+			long[] danger) {
+		if (!me.hasRemote() || me.activeBombs() < me.maxBombs()) {
+			return false;
+		}
+		Bomb oldest = oldestOwnBomb(state, me.slot());
+		if (oldest == null) {
+			return false;
+		}
+		Set<Integer> blast = blastCells(state, oldest.cellX(), oldest.cellY(), oldest.range());
+		if (opponentHitScore(state, blast) <= 0 && !blastHasBlock(state, blast)) {
+			return false;
+		}
+		long[] after = danger.clone();
+		markBlast(state, oldest.cellX(), oldest.cellY(), oldest.range(), 0, after);
+		int here = state.cellAt(me.cellX(), me.cellY());
+		if (after[here] != SAFE) {
+			return false; // wait until the bot is outside the blast
+		}
+		engine.stop(slot);
+		return engine.placeBomb(slot);
+	}
+
+	private Bomb oldestOwnBomb(GameState state, int ownerSlot) {
+		Bomb oldest = null;
+		for (Bomb bomb : state.bombs()) {
+			if (bomb.ownerSlot() == ownerSlot && (oldest == null || bomb.id() < oldest.id())) {
+				oldest = bomb;
+			}
+		}
+		return oldest;
+	}
+
+	private static boolean blastHasBlock(GameState state, Set<Integer> blast) {
+		for (int cell : blast) {
+			if (state.tile(cell) == Tile.BLOCK) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Kick power-up: walks into an adjacent bomb when pushing it one cell puts an opponent in the
+	 * blast and the bot can still leave the pushed bomb's blast.
+	 */
+	private boolean tryKickAttack(GameEngine engine, GameState state, PlayerState me,
+			long[] danger) {
+		if (!me.hasKick()) {
+			return false;
+		}
+		int here = state.cellAt(me.cellX(), me.cellY());
+		for (Direction direction : Direction.values()) {
+			int bombX = me.cellX() + direction.dx();
+			int bombY = me.cellY() + direction.dy();
+			if (!state.inBounds(bombX, bombY)
+					|| state.tile(state.cellAt(bombX, bombY)) != Tile.BOMB) {
+				continue;
+			}
+			Bomb bomb = state.bombAt(bombX, bombY);
+			if (bomb == null) {
+				continue;
+			}
+			int destX = bombX + direction.dx();
+			int destY = bombY + direction.dy();
+			if (!state.inBounds(destX, destY)
+					|| state.tile(state.cellAt(destX, destY)) != Tile.FLOOR
+					|| playerOverlapsCell(state, destX, destY)) {
+				continue;
+			}
+			double offset = direction.horizontal()
+					? Math.abs(me.y() - (me.cellY() + 0.5))
+					: Math.abs(me.x() - (me.cellX() + 0.5));
+			if (offset > GameConstants.CORNER_ASSIST * 0.75) {
+				continue;
+			}
+			Set<Integer> blast = blastCells(state, destX, destY, bomb.range());
+			if (opponentHitScore(state, blast) <= 0) {
+				continue;
+			}
+			long fuse = Math.max(0, bomb.explodeAt() - state.elapsedMs());
+			long[] after = danger.clone();
+			markBlast(state, destX, destY, bomb.range(), fuse, after);
+			if (after[here] != SAFE) {
+				int[] space = safeSpace(state, after);
+				if (findEscape(state, me, after, new int[GameConstants.TILE_COUNT], space) == null) {
+					continue;
+				}
+			}
+			engine.setDirection(slot, direction);
+			return true;
+		}
+		return false;
+	}
+
+	private static boolean playerOverlapsCell(GameState state, int cellX, int cellY) {
+		double half = GameConstants.PLAYER_HITBOX_HALF;
+		for (PlayerState player : state.players()) {
+			if (player.alive() && player.x() + half > cellX && player.x() - half < cellX + 1
+					&& player.y() + half > cellY && player.y() - half < cellY + 1) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// --- bombs ----------------------------------------------------------------
 
-	private boolean shouldBomb(GameState state, PlayerState me, long[] danger, int[] threat) {
-		if (me.hasRemote() && me.activeBombs() > 0) {
-			return false; // with Remote, the bomb key would detonate instead of placing
-		}
+	private boolean shouldBomb(GameState state, PlayerState me, long[] danger, int[] threat,
+			boolean combat) {
 		int here = state.cellAt(me.cellX(), me.cellY());
 		if (me.activeBombs() >= me.maxBombs() || state.tile(here) != Tile.FLOOR) {
 			return false;
@@ -391,7 +610,7 @@ public final class BotBrain {
 				}
 			}
 		}
-		int hitScore = opponentHitScore(state, blast);
+		int hitScore = combat ? opponentHitScore(state, blast) : 0;
 		if (blocks == 0 && hitScore == 0) {
 			return false;
 		}

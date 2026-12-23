@@ -108,6 +108,33 @@ class PowerUpsTest {
 	}
 
 	@Test
+	void remotePlacesBombsWhileUnderTheCapAndDetonatesAtTheCap() {
+		GameEngine engine = EngineTestWorld.engine(2);
+		PlayerState player = engine.players().getFirst();
+		player.position(5.5, 5.5);
+		EngineTestWorld.fill(engine, 5, 5, Tile.POWERUP_REMOTE);
+
+		engine.step(GameConstants.SERVER_TICK_MS);
+		player.increaseMaxBombs();
+		assertThat(engine.placeBomb(0)).isTrue();
+		engine.setDirection(0, Direction.RIGHT);
+		EngineTestWorld.stepTicks(engine, 16);
+		engine.stop(0);
+		assertThat(engine.placeBomb(0)).isTrue();
+
+		assertThat(player.activeBombs()).isEqualTo(2);
+		assertThat(EngineTestWorld.tileAt(engine, 5, 5)).isEqualTo(Tile.BOMB);
+		assertThat(EngineTestWorld.tileAt(engine, 7, 5)).isEqualTo(Tile.BOMB);
+
+		assertThat(engine.placeBomb(0)).isTrue();
+		engine.step(GameConstants.SERVER_TICK_MS);
+
+		assertThat(EngineTestWorld.tileAt(engine, 5, 5)).isEqualTo(Tile.FLAME);
+		assertThat(EngineTestWorld.tileAt(engine, 7, 5)).isEqualTo(Tile.BOMB);
+		assertThat(player.activeBombs()).isOne();
+	}
+
+	@Test
 	void remoteDetonatesTheOldestBombOnTheNextStep() {
 		GameEngine engine = EngineTestWorld.engine(2);
 		PlayerState player = engine.players().getFirst();

@@ -153,10 +153,11 @@ backend uses an injected seeded RNG so tests reproduce the same map.
 - The centre cell becomes `BOMB`, `activeBombs` increases, and the bomb is scheduled to explode after
   3000 ms.
 - A bomb slot is freed when that bomb explodes, not when its flames disappear.
-- **Remote**: `PLACE_BOMB` from a player with `POWERUP_REMOTE` who already has an active bomb makes
-  their oldest active bomb (lowest id) due at once, instead of placing a new bomb. It explodes in the
-  next step with its normal range and chain reactions. With no active bomb, `PLACE_BOMB` places a
-  bomb normally.
+- **Remote**: a player with `POWERUP_REMOTE` places bombs normally while
+  `activeBombs < maxBombs`. When `activeBombs >= maxBombs`, `PLACE_BOMB` makes their oldest active
+  bomb (lowest id) due at once instead of placing a new bomb. It explodes in the next step with its
+  normal range and chain reactions. The player can therefore hold several bombs at once and
+  detonate the oldest one early.
 
 ### 4.2 Explosion
 
@@ -290,27 +291,47 @@ These rules are implemented by the room state machine, not by the client.
 
 ## 11. Solo mode (bot)
 
-- A solo room has one human (slot 0, host) and one server-side bot (slot 1). The match uses the
-  normal rules above: 2 participants, 3 lives, last player alive wins.
+- A solo room has one human and one server-side bot. The match uses the normal rules above:
+  2 participants, 3 lives, last player alive wins.
 - The bot is a deterministic rule-based player that runs on the server every tick. It has no
   socket, never chats, and only calls the same engine intentions as a human: direction, stop and
   bomb.
+- The bot has two modes. It measures the Manhattan distance in cells to the nearest living
+  opponent:
+  - **Farm** (distance greater than 5 cells): break blocks to search for power-ups. It does not
+    score opponent hits and uses a plain shortest path.
+  - **Fight** (distance 5 cells or less): try to win. It scores opponent hits, chases the opponent
+    first, and uses weighted safe routes.
 - Every tick it acts in this order:
-  1. **Escape** when its cell is in a flame or in the blast of a bomb: search to the nearest cell
+  1. **Kick** (fight mode, with `POWERUP_KICK`): if a bomb next to the bot can be pushed one cell
+     toward the opponent, the destination is `FLOOR`, no player overlaps the destination, the line
+     is almost straight, and the bot has a time-safe escape after the kick, it pushes the bomb.
+  2. **Escape** when its cell is in a flame or in the blast of a bomb: search to the nearest cell
      that no flame or bomb reaches, passing only through cells it can leave before their danger
-     time. Among cells reached at the same time, it prefers cells with the most open safe space and
-     outside an opponent bomb line.
-  2. **Place a bomb** only when the blast scores high enough: each crate adds points, an opponent
-     in the blast adds more, and a cell a moving opponent is predicted to enter adds points. No
-     exposed power-up may be in the blast. The bot simulates the blast and chain reactions, and it
-     never bombs when no time-safe escape cell exists.
-  3. **Collect** the nearest reachable power-up.
-  4. **Walk** next to the nearest reachable block.
-  5. **Walk** toward the nearest reachable opponent.
-- Movement uses a weighted path search over safe cells. Cells in an opponent bomb line, dead ends
-  and tight pockets cost more than open cells, so the bot chooses safer routes and cells.
-- Opponent prediction is basic: the bot marks the blast lines of every living opponent, and it
-  predicts the next two cells a moving opponent can enter from its facing direction.
+     time. Among cells reached at the same time, fight mode prefers cells with the most open safe
+     space and outside an opponent bomb line.
+  3. **Remote detonation** (with `POWERUP_REMOTE`): when the active-bomb cap is reached, the bomb
+     key detonates the oldest own bomb. The bot does this only when the blast hits a block or an
+     opponent and the bot is outside the full chain blast.
+  4. **Place a bomb** only when the blast is useful: in farm mode any block in the blast is enough;
+     in fight mode blocks score points, an opponent in the blast scores more, and a cell a moving
+     opponent is predicted to enter scores points. No exposed power-up may be in the blast. The bot
+     simulates the blast and chain reactions, and it never bombs when no time-safe escape cell
+     exists. With Remote it places a new bomb while under the cap (so it can hold several bombs)
+     and detonates the oldest bomb when at the cap.
+  5. **Fight mode**: walk toward the nearest reachable opponent. If none is reachable, collect the
+     nearest reachable power-up, then walk next to the nearest reachable block.
+  6. **Farm mode**: collect the nearest reachable power-up, then walk next to the nearest reachable
+     block. The bot then places a bomb next to the block and keeps breaking blocks for power-ups.
+- Before placing a bomb, the bot stops and moves to the centre of its own cell (tolerance 0.095
+  cells). The bomb is always placed in the cell where the bot stands. The bot also reports its
+  position through the normal snapshot, so the bomb is visible next to the bot.
+- Movement uses a shortest path in farm mode and a weighted path search in fight mode. Cells in an
+  opponent bomb line, dead ends and tight pockets cost more than open cells, so the bot chooses
+  safer routes and cells.
+- Opponent prediction is basic: in fight mode the bot marks the blast lines of every living
+  opponent, and it predicts the next two cells a moving opponent can enter from its facing
+  direction.
 - "Danger time" of a cell is the remaining time before it turns to flame: 0 for a current flame,
   the earliest bomb fuse for a blast cell (chain reactions included), and never for a safe cell.
 - The bot sees the same map and hidden power-ups as the engine. It does not cheat on input: it
@@ -333,8 +354,8 @@ These rules are implemented by the room state machine, not by the client.
 | Player leaves a bomb, then tries to return | Solid; movement is blocked |
 | Player with Kick walks into a bomb, cell beyond is floor | Bomb moves one cell in that direction |
 | Player with Kick walks into a bomb, cell beyond is blocked | No push; movement is blocked |
-| Player with Remote presses bomb key with an active bomb | Oldest own bomb explodes in the next step |
-| Player with Remote presses bomb key with no active bomb | Places a bomb normally |
+| Player with Remote presses bomb key while `activeBombs < maxBombs` | Places a bomb normally |
+| Player with Remote presses bomb key while `activeBombs >= maxBombs` | Oldest own bomb explodes in the next step |
 | Player collects a second Remote or Kick | No extra effect; the tile is still consumed |
 | Two flames overlap a cell | One flame with the later expiry |
 | Two bombs trigger each other | Both explode in the same tick, each exactly once |

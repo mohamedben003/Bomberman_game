@@ -1,5 +1,6 @@
 package com.bomberman.game;
 
+import com.bomberman.game.model.Bomb;
 import com.bomberman.game.model.Corner;
 import com.bomberman.game.model.Participant;
 import com.bomberman.game.model.PlayerState;
@@ -67,6 +68,95 @@ class BotBrainTest {
 		assertThat(human.lives()).isEqualTo(GameConstants.LIVES - 1);
 		assertThat(engine.players().get(BOT_SLOT).lives()).isEqualTo(GameConstants.LIVES);
 		assertThat(engine.players().get(BOT_SLOT).alive()).isTrue();
+	}
+
+	@Test
+	void kicksAnAdjacentBombTowardTheOpponentAndStaysSafe() {
+		GameEngine engine = soloWorld();
+		PlayerState bot = engine.players().get(BOT_SLOT);
+		PlayerState human = engine.players().get(1);
+		bot.position(2.5, 1.5);
+		assertThat(engine.placeBomb(BOT_SLOT)).isTrue();
+		bot.enableKick();
+		bot.position(1.5, 1.5);
+		human.position(4.5, 1.5);
+		BotBrain brain = new BotBrain(BOT_SLOT);
+
+		run(engine, brain, 20);
+
+		assertThat(EngineTestWorld.tileAt(engine, 3, 1)).isEqualTo(Tile.BOMB);
+		assertThat(EngineTestWorld.tileAt(engine, 2, 1)).isNotEqualTo(Tile.BOMB);
+
+		run(engine, brain, 130);
+
+		assertThat(human.lives()).isEqualTo(GameConstants.LIVES - 1);
+		assertThat(bot.lives()).isEqualTo(GameConstants.LIVES);
+		assertThat(bot.alive()).isTrue();
+	}
+
+	@Test
+	void usesRemoteToDetonateEarlyWhenTheOpponentIsInTheBlast() {
+		GameEngine engine = soloWorld();
+		PlayerState bot = engine.players().get(BOT_SLOT);
+		PlayerState human = engine.players().get(1);
+		bot.position(2.5, 1.5);
+		assertThat(engine.placeBomb(BOT_SLOT)).isTrue();
+		bot.enableRemote();
+		bot.position(1.5, 1.5);
+		human.position(3.5, 1.5);
+		BotBrain brain = new BotBrain(BOT_SLOT);
+
+		run(engine, brain, 60);
+
+		assertThat(human.lives()).isEqualTo(GameConstants.LIVES - 1);
+		assertThat(bot.lives()).isEqualTo(GameConstants.LIVES);
+		assertThat(bot.alive()).isTrue();
+	}
+
+	@Test
+	void placesABombWhileAnotherIsActiveWithRemote() {
+		GameEngine engine = soloWorld();
+		PlayerState bot = engine.players().get(BOT_SLOT);
+		EngineTestWorld.fill(engine, 2, 1, Tile.BLOCK);
+		bot.enableRemote();
+		bot.increaseMaxBombs();
+		BotBrain brain = new BotBrain(BOT_SLOT);
+		int maxBombsAlive = 0;
+
+		for (int i = 0; i < 80 && !engine.finished(); i++) {
+			brain.think(engine);
+			engine.step(GameConstants.SERVER_TICK_MS);
+			maxBombsAlive = Math.max(maxBombsAlive, engine.state().bombs().size());
+		}
+
+		assertThat(maxBombsAlive).isEqualTo(2);
+	}
+
+	@Test
+	void placesBombsCentredInItsOwnCell() {
+		GameEngine engine = soloWorld();
+		PlayerState bot = engine.players().get(BOT_SLOT);
+		EngineTestWorld.fill(engine, 6, 5, Tile.BLOCK);
+		bot.position(5.15, 5.5);
+		BotBrain brain = new BotBrain(BOT_SLOT);
+		boolean placed = false;
+
+		for (int i = 0; i < 40 && !placed && !engine.finished(); i++) {
+			int before = engine.state().bombs().size();
+			brain.think(engine);
+			if (engine.state().bombs().size() > before) {
+				Bomb bomb = engine.state().bombs().getLast();
+				assertThat(bomb.cellX()).isEqualTo(bot.cellX());
+				assertThat(bomb.cellY()).isEqualTo(bot.cellY());
+				assertThat(Math.abs(bot.x() - (bomb.cellX() + 0.5))).isLessThanOrEqualTo(0.1);
+				assertThat(Math.abs(bot.y() - (bomb.cellY() + 0.5))).isLessThanOrEqualTo(0.1);
+				placed = true;
+				break;
+			}
+			engine.step(GameConstants.SERVER_TICK_MS);
+		}
+
+		assertThat(placed).isTrue();
 	}
 
 	private static GameEngine soloWorld() {
