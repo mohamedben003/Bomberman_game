@@ -18,6 +18,6 @@ server:
 
 app:
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
   websocket:
-    allowed-origins: ${WS_ALLOWED_ORIGINS:http://localhost:4200}
+    allowed-origins: ${WS_ALLOWED_ORIGINS:*}
