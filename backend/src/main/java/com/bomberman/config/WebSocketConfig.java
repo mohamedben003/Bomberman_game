@@ -20,7 +20,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 	private final String[] allowedOrigins;
 
 	public WebSocketConfig(GameWebSocketHandler handler,
-			@Value("${app.websocket.allowed-origins:http://localhost:4200}") String allowedOrigins) {
+			@Value("${app.websocket.allowed-origins:*}") String allowedOrigins) {
 		this.handler = handler;
 		this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
 			.map(String::trim)
