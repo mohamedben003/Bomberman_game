@@ -38,6 +38,21 @@ public final class Bombs {
 		return true;
 	}
 
+	/** Remote power-up: makes the player's oldest active bomb due immediately. */
+	public static boolean detonateOldest(GameState state, int slot) {
+		Bomb oldest = null;
+		for (Bomb bomb : state.bombs()) {
+			if (bomb.ownerSlot() == slot && (oldest == null || bomb.id() < oldest.id())) {
+				oldest = bomb;
+			}
+		}
+		if (oldest == null) {
+			return false;
+		}
+		oldest.detonate(state.elapsedMs());
+		return true;
+	}
+
 	/**
 	 * Resolves every due bomb and anything they chain into. Each bomb explodes at most once per
 	 * call, even when several rays reach it.

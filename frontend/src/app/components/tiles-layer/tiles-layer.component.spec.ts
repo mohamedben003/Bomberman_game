@@ -26,6 +26,9 @@ describe('TilesLayerComponent', () => {
     tiles[4] = 5; // power-up bomb
     tiles[5] = 6; // power-up flame
     tiles[6] = 7; // power-up speed
+    tiles[7] = 8; // power-up kick
+    tiles[8] = 9; // power-up shield
+    tiles[9] = 10; // power-up remote
 
     const element = await create(tiles);
     const cells = element.querySelectorAll('.cell');
@@ -37,10 +40,13 @@ describe('TilesLayerComponent', () => {
     expect(cells[4].className).toBe('cell t5');
     expect(cells[5].className).toBe('cell t6');
     expect(cells[6].className).toBe('cell t7');
+    expect(cells[7].className).toBe('cell t8');
+    expect(cells[8].className).toBe('cell t9');
+    expect(cells[9].className).toBe('cell t10');
   });
 
   it('falls back to floor for an unknown code or a short array', async () => {
-    const tiles = [9, -1];
+    const tiles = [11, -1];
     const element = await create(tiles);
     const cells = element.querySelectorAll('.cell');
 

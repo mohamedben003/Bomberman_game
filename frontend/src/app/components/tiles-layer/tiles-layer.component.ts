@@ -29,7 +29,7 @@ export class TilesLayerComponent {
   /** Tile code to CSS class. The client only maps codes; it never decides rules. */
   protected cellClass(index: number): string {
     const code = this.tiles()[index];
-    const safe = typeof code === 'number' && code >= 0 && code <= 7 ? code : 0;
+    		const safe = typeof code === 'number' && code >= 0 && code <= 10 ? code : 0;
     return 'cell t' + safe;
   }
 }

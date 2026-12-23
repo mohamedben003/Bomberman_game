@@ -73,7 +73,7 @@ public final class GameMapFactory {
 
 		int hiddenCount = Math.min(blocks.size(),
 				Math.max((int) Math.round(blocks.size() * GameConstants.POWERUP_DROP_CHANCE),
-						GameConstants.POWERUP_MIN_PER_TYPE * 3));
+						GameConstants.POWERUP_MIN_PER_TYPE * 6));
 		Map<Integer, Integer> hidden = new HashMap<>();
 		if (hiddenCount > 0) {
 			List<Integer> deck = powerUpDeck(hiddenCount, random);
@@ -88,12 +88,13 @@ public final class GameMapFactory {
 
 	private static List<Integer> powerUpDeck(int size, SplittableRandom random) {
 		List<Integer> deck = new ArrayList<>(size);
+		int[] types = { Tile.POWERUP_BOMB.code(), Tile.POWERUP_FLAME.code(), Tile.POWERUP_SPEED.code(),
+				Tile.POWERUP_KICK.code(), Tile.POWERUP_SHIELD.code(), Tile.POWERUP_REMOTE.code() };
 		for (int i = 0; i < GameConstants.POWERUP_MIN_PER_TYPE; i++) {
-			deck.add(Tile.POWERUP_BOMB.code());
-			deck.add(Tile.POWERUP_FLAME.code());
-			deck.add(Tile.POWERUP_SPEED.code());
+			for (int type : types) {
+				deck.add(type);
+			}
 		}
-		int[] types = { Tile.POWERUP_BOMB.code(), Tile.POWERUP_FLAME.code(), Tile.POWERUP_SPEED.code() };
 		while (deck.size() < size) {
 			deck.add(types[random.nextInt(types.length)]);
 		}

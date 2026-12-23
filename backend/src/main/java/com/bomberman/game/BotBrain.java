@@ -356,6 +356,9 @@ public final class BotBrain {
 	// --- bombs ----------------------------------------------------------------
 
 	private boolean shouldBomb(GameState state, PlayerState me, long[] danger, int[] threat) {
+		if (me.hasRemote() && me.activeBombs() > 0) {
+			return false; // with Remote, the bomb key would detonate instead of placing
+		}
 		int here = state.cellAt(me.cellX(), me.cellY());
 		if (me.activeBombs() >= me.maxBombs() || state.tile(here) != Tile.FLOOR) {
 			return false;

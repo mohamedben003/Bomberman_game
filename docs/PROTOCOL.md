@@ -274,6 +274,10 @@ All messages use `{ "type": "...", "data": { ... } }`.
 - Allowed only in `PLAYING` and while alive.
 - One-shot request. The engine checks bomb limit, cell, phase and life state; an illegal request changes
   nothing.
+- With the `POWERUP_REMOTE` upgrade and at least one active own bomb, the request detonates the
+  oldest own bomb at once instead of placing a new bomb (see GAME_RULES.md §4.1). Tile codes `8`,
+  `9` and `10` are the kick, shield and remote power-ups (GAME_RULES.md §2.1); the snapshot shape does
+  not change, and the shield shows through `invulnerable`.
 
 ### 4.6 `LOCK_ROOM`
 

@@ -16,6 +16,7 @@ Angular app only displays them.
 | `BOMB_FUSE_MS` | 3000 | Three seconds |
 | `FLAME_MS` | 500 | Half a second |
 | `INVULNERABILITY_MS` | 2000 | Visible after losing a life and after respawn |
+| `SHIELD_MS` | 5000 | Invulnerability granted by the shield power-up |
 | `BASE_BOMBS` | 1 | Active bombs allowed at start |
 | `BASE_RANGE` | 1 | Explosion range in tiles from the bomb cell |
 | `BASE_SPEED` | 3.5 tiles/s | Same for every player at start |
@@ -25,7 +26,7 @@ Angular app only displays them.
 | `MAX_RANGE` | 6 | Power-up cap |
 | `BLOCK_DENSITY` | 0.65 | Share of eligible floor cells that become blocks |
 | `POWERUP_DROP_CHANCE` | 0.30 | Share of blocks hiding a power-up |
-| `POWERUP_MIN_PER_TYPE` | 3 | Guaranteed hidden bombs/flames/speed power-ups on the default map |
+| `POWERUP_MIN_PER_TYPE` | 3 | Guaranteed hidden power-ups per type (six types) on the default map |
 | `SAFE_ZONE_ARM` | 3 | Cells kept clear from each spawn along both edges |
 | `PLAYER_HITBOX_HALF` | 0.35 tiles | Square hitbox centred on the player |
 | `CORNER_ASSIST` | 0.40 tiles | Maximum sideways offset for corner assist |
@@ -63,6 +64,9 @@ when a player dies.
 | `5` | `POWERUP_BOMB` | yes | `maxBombs + 1` |
 | `6` | `POWERUP_FLAME` | yes | `range + 1` |
 | `7` | `POWERUP_SPEED` | yes | `speedLevel + 1` |
+| `8` | `POWERUP_KICK` | yes | Kick: walking into a bomb pushes it one cell |
+| `9` | `POWERUP_SHIELD` | yes | Five seconds of invulnerability |
+| `10` | `POWERUP_REMOTE` | yes | Remote: bomb key detonates the oldest own bomb |
 
 The server sends the complete `COLS*ROWS` array whenever any tile changes. The client maps codes to CSS
 classes; it never invents tiles.
@@ -99,13 +103,14 @@ base speed covers the escape distance long before the 3 s fuse; this is rechecke
 1. Each eligible `FLOOR` cell outside the safe zones becomes `BLOCK` with probability 0.65.
 2. If fewer than 9 blocks were produced (only possible when tests override density), convert eligible
    floor cells until there are 9.
-3. Choose `min(blockCount, max(round(blockCount * 0.30), 9))` blocks to hide a power-up.
-4. Build a shuffled deck containing at least 3 `POWERUP_BOMB`, 3 `POWERUP_FLAME` and 3
-   `POWERUP_SPEED`; fill the rest with random types; assign one deck entry per chosen block.
+3. Choose `min(blockCount, max(round(blockCount * 0.30), 18))` blocks to hide a power-up.
+4. Build a shuffled deck containing at least 3 of each of `POWERUP_BOMB`, `POWERUP_FLAME`,
+   `POWERUP_SPEED`, `POWERUP_KICK`, `POWERUP_SHIELD` and `POWERUP_REMOTE`; fill the rest with random
+   types; assign one deck entry per chosen block.
 5. A hidden power-up is revealed when its block is destroyed (after the destroying flame expires). The
    block tile becomes the power-up code, not `FLOOR`.
 
-This guarantees the audit can observe all three required power-up types on the default map. The
+This guarantees all six power-up types appear on the default map. The
 backend uses an injected seeded RNG so tests reproduce the same map.
 
 ## 3. Players and movement
@@ -129,6 +134,10 @@ backend uses an injected seeded RNG so tests reproduce the same map.
   id is in the bomb's passable set until their hitbox no longer overlaps the cell; after that the bomb
   is solid for everybody, including the owner. A player may never walk back through a bomb they have
   left.
+- **Kick**: a player with `POWERUP_KICK` who walks into an adjacent bomb on their lane pushes it one
+  cell in the walking direction, if the cell beyond the bomb is empty `FLOOR`. The bomb keeps its
+  fuse and owner; it becomes solid for everybody, including a former owner. A blocked destination
+  (wall, block, bomb, power-up, flame, map edge) stops the player with no push.
 - `direction` in snapshots is the last non-null facing. `moving` is true only when the position really
   changed during the tick (blocked movement reports false).
 - Dead/eliminated players do not move, do not collide and do not take damage.
@@ -144,6 +153,10 @@ backend uses an injected seeded RNG so tests reproduce the same map.
 - The centre cell becomes `BOMB`, `activeBombs` increases, and the bomb is scheduled to explode after
   3000 ms.
 - A bomb slot is freed when that bomb explodes, not when its flames disappear.
+- **Remote**: `PLACE_BOMB` from a player with `POWERUP_REMOTE` who already has an active bomb makes
+  their oldest active bomb (lowest id) due at once, instead of placing a new bomb. It explodes in the
+  next step with its normal range and chain reactions. With no active bomb, `PLACE_BOMB` places a
+  bomb normally.
 
 ### 4.2 Explosion
 
@@ -176,7 +189,11 @@ snapshot.
 - Walking onto a `POWERUP_*` cell collects it once, immediately sets the tile to `FLOOR`, and applies:
   - `POWERUP_BOMB`: `maxBombs + 1` (cap 5);
   - `POWERUP_FLAME`: `range + 1` (cap 6);
-  - `POWERUP_SPEED`: `speedLevel + 1` (cap 3).
+  - `POWERUP_SPEED`: `speedLevel + 1` (cap 3);
+  - `POWERUP_KICK`: the player can push bombs by walking into them (permanent for the match);
+  - `POWERUP_SHIELD`: `invulnerableUntil = max(now, invulnerableUntil) + 5000 ms`; the snapshot
+    `invulnerable` field shows it and the client blinks the player;
+  - `POWERUP_REMOTE`: `PLACE_BOMB` detonates the oldest active bomb early (permanent for the match).
 - At the cap the tile is still consumed; the stat does not increase further.
 - Upgrades last until the match ends, including after losing a life, respawning and being eliminated
   (the eliminated player's stats are only for the final result).
@@ -314,6 +331,11 @@ These rules are implemented by the room state machine, not by the client.
 |---|---|
 | Player places a bomb and stays on it | Bomb remains passable for them; explosion can hurt them |
 | Player leaves a bomb, then tries to return | Solid; movement is blocked |
+| Player with Kick walks into a bomb, cell beyond is floor | Bomb moves one cell in that direction |
+| Player with Kick walks into a bomb, cell beyond is blocked | No push; movement is blocked |
+| Player with Remote presses bomb key with an active bomb | Oldest own bomb explodes in the next step |
+| Player with Remote presses bomb key with no active bomb | Places a bomb normally |
+| Player collects a second Remote or Kick | No extra effect; the tile is still consumed |
 | Two flames overlap a cell | One flame with the later expiry |
 | Two bombs trigger each other | Both explode in the same tick, each exactly once |
 | Bomb next to a block | First block is destroyed; flame stops there |

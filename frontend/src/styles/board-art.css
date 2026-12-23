@@ -114,14 +114,20 @@
 
 .cell.t5,
 .cell.t6,
-.cell.t7 {
+.cell.t7,
+.cell.t8,
+.cell.t9,
+.cell.t10 {
   border: 1px solid #ab7438;
   border-radius: 0;
   background: linear-gradient(145deg, #efd095, #d3a562);
 }
 .cell.t5::before,
 .cell.t6::before,
-.cell.t7::before {
+.cell.t7::before,
+.cell.t8::before,
+.cell.t9::before,
+.cell.t10::before {
   content: '';
   position: absolute;
   inset: 12%;
@@ -132,7 +138,10 @@
 }
 .cell.t5::after,
 .cell.t6::after,
-.cell.t7::after {
+.cell.t7::after,
+.cell.t8::after,
+.cell.t9::after,
+.cell.t10::after {
   position: relative;
   z-index: 1;
   color: #6c321c;
@@ -143,6 +152,9 @@
 .cell.t5::after { content: '●'; font-size: calc(var(--tile) * .44); }
 .cell.t6::after { content: '✦'; color: #b5321e; }
 .cell.t7::after { content: '➤'; color: #27718c; }
+.cell.t8::after { content: 'K'; color: #9a4b12; }
+.cell.t9::after { content: 'S'; color: #1e7a4c; }
+.cell.t10::after { content: 'R'; color: #7a2a8a; }
 
 /* The wrapper is exactly one tile so existing percentage transforms remain exact. */
 .sprite {

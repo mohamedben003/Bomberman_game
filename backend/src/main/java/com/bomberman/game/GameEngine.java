@@ -63,7 +63,13 @@ public final class GameEngine {
 
 	public boolean placeBomb(int slot) {
 		PlayerState player = state.player(slot);
-		return player != null && Bombs.place(state, player);
+		if (player == null || !player.alive()) {
+			return false;
+		}
+		if (player.hasRemote() && player.activeBombs() > 0) {
+			return Bombs.detonateOldest(state, slot);
+		}
+		return Bombs.place(state, player);
 	}
 
 	/** Disconnect forfeit: remaining lives are lost immediately. */

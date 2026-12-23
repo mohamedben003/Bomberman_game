@@ -29,6 +29,9 @@ public final class PowerUps {
 				case POWERUP_BOMB -> player.increaseMaxBombs();
 				case POWERUP_FLAME -> player.increaseRange();
 				case POWERUP_SPEED -> player.increaseSpeed();
+				case POWERUP_KICK -> player.enableKick();
+				case POWERUP_SHIELD -> player.shield(state.elapsedMs());
+				case POWERUP_REMOTE -> player.enableRemote();
 				default -> {
 				}
 			}

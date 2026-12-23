@@ -67,7 +67,7 @@ class GameMapFactoryTest {
 	}
 
 	@Test
-	void hidesAllThreePowerUpTypesAcrossEnoughBlocks() {
+	void hidesAllSixPowerUpTypesAcrossEnoughBlocks() {
 		GeneratedMap map = GameMapFactory.generate(19L);
 
 		long blocks = 0;
@@ -77,9 +77,10 @@ class GameMapFactoryTest {
 			}
 		}
 		assertThat(blocks).isGreaterThanOrEqualTo(GameConstants.MIN_BLOCKS);
-		assertThat(map.hiddenPowerUps()).hasSizeGreaterThanOrEqualTo(9);
+		assertThat(map.hiddenPowerUps()).hasSizeGreaterThanOrEqualTo(18);
 		assertThat(map.hiddenPowerUps().values())
-			.contains(Tile.POWERUP_BOMB.code(), Tile.POWERUP_FLAME.code(), Tile.POWERUP_SPEED.code());
+			.contains(Tile.POWERUP_BOMB.code(), Tile.POWERUP_FLAME.code(), Tile.POWERUP_SPEED.code(),
+					Tile.POWERUP_KICK.code(), Tile.POWERUP_SHIELD.code(), Tile.POWERUP_REMOTE.code());
 
 		for (Map.Entry<Integer, Integer> entry : map.hiddenPowerUps().entrySet()) {
 			assertThat(map.tiles()[entry.getKey()]).isEqualTo(Tile.BLOCK.code());

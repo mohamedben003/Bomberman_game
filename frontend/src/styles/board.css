@@ -78,7 +78,10 @@ app-players-layer {
 
 .cell.t5,
 .cell.t6,
-.cell.t7 {
+.cell.t7,
+.cell.t8,
+.cell.t9,
+.cell.t10 {
   background: var(--bg-elevated);
   border: 2px solid var(--panel-border);
   display: grid;
@@ -110,6 +113,30 @@ app-players-layer {
 
 .cell.t7::after {
   content: 'S';
+}
+
+.cell.t8 {
+  color: var(--p2);
+}
+
+.cell.t8::after {
+  content: 'K';
+}
+
+.cell.t9 {
+  color: var(--accent);
+}
+
+.cell.t9::after {
+  content: 'S';
+}
+
+.cell.t10 {
+  color: var(--p0);
+}
+
+.cell.t10::after {
+  content: 'R';
 }
 
 /* Players, one sprite per slot, positioned only by transform */
